@@ -2,7 +2,13 @@
 // while the parts briefly come apart and lock back in.
 //
 // A form is { label, joints: { partId: [x, y, z] degrees }, tilt: [x, y, z] degrees,
-//             height: hover height, params: { any numbers the model wants blended } }.
+//             height: hover height, params: { any numbers the model wants blended },
+//             move: { partId: [x, y, z] } how far a part slides, in the robot's own axes at rest
+//                   (x to his left, y up, z forward); a right-side part takes x mirrored,
+//             scale: { partId: s } to shrink a part away (0) into the body,
+//             steps: [[from, to, [partId prefixes]]] the order parts change in, as fractions of
+//                   the change; listed in the robot-to-form direction and played backwards on the way back,
+//             duration: seconds the change takes }.
 import * as THREE from 'three';
 
 const D = Math.PI / 180;
@@ -26,11 +32,42 @@ export class Forms {
     this.height = forms[first].height || 0;
     this.add = new Map(); // per-frame extra rotation per part, radians [x, y, z]
     this.cache = {};
+    // a slide given in robot axes is turned into each part's own frame once, at rest
+    rig.root.updateMatrixWorld(true);
+    const toLocal = new Map();
+    const tiltInv = new THREE.Matrix4().copy(rig.tilt.matrixWorld).invert();
+    for (const [pid, part] of rig.parts) {
+      const m = new THREE.Matrix4().multiplyMatrices(tiltInv, part.pivot.parent.matrixWorld);
+      toLocal.set(pid, new THREE.Matrix3().setFromMatrix4(m).invert());
+    }
     for (const [id, f] of Object.entries(forms)) {
       const joints = {};
-      for (const pid of rig.parts.keys()) joints[pid] = toQuat(f.joints?.[pid]);
-      this.cache[id] = { joints, tilt: toQuat(f.tilt) };
+      const move = {};
+      const scale = {};
+      for (const pid of rig.parts.keys()) {
+        joints[pid] = toQuat(f.joints?.[pid]);
+        const v = f.move?.[pid] || f.move?.[pid.replace(/_[lr]$/, '')];
+        move[pid] = v ? new THREE.Vector3(/_r$/.test(pid) ? -v[0] : v[0], v[1], v[2]).applyMatrix3(toLocal.get(pid)) : new THREE.Vector3();
+        scale[pid] = f.scale?.[pid] ?? f.scale?.[pid.replace(/_[lr]$/, '')] ?? 1;
+      }
+      this.cache[id] = { joints, move, scale, tilt: toQuat(f.tilt) };
     }
+    this.v = new THREE.Vector3();
+  }
+
+  // How far along part `id` is, given the overall progress t. A form with `steps` changes its
+  // parts one group after another; everything else moves over the whole change.
+  local(id, t) {
+    const out = this.forms[this.current].steps;
+    const back = this.forms[this.from].steps;
+    const steps = out || back;
+    if (!steps) return ease(t);
+    for (const [a, b, ids] of steps) {
+      if (!ids.some((p) => id === p || id.startsWith(`${p}_`))) continue;
+      const [s, e] = out ? [a, b] : [1 - b, 1 - a];
+      return ease(Math.min(1, Math.max(0, (t - s) / (e - s))));
+    }
+    return ease(t);
   }
 
   get busy() {
@@ -42,6 +79,7 @@ export class Forms {
     this.from = this.current;
     this.current = id;
     this.t = 0;
+    this.duration = this.forms[id].duration || this.forms[this.from].duration || 2.2;
     return true;
   }
 
@@ -64,19 +102,25 @@ export class Forms {
     const fb = this.forms[this.current];
 
     for (const [id, part] of this.rig.parts) {
-      part.pivot.quaternion.slerpQuaternions(a.joints[id], b.joints[id], k);
+      const kp = this.t < 1 ? this.local(id, this.t) : 1;
+      part.pivot.quaternion.slerpQuaternions(a.joints[id], b.joints[id], kp);
+      part.formOffset.lerpVectors(a.move[id], b.move[id], kp);
+      const sc = a.scale[id] + (b.scale[id] - a.scale[id]) * kp;
+      part.pivot.scale.setScalar(Math.max(1e-4, sc));
+      part.pivot.visible = sc > 0.002;
       const n = this.add.get(id);
       if (n) part.pivot.quaternion.multiply(qAdd.setFromEuler(euler.set(n[0], n[1], n[2])));
     }
     this.add.clear();
 
-    this.rig.tilt.quaternion.slerpQuaternions(a.tilt, b.tilt, k);
-    this.height = (fa.height || 0) + ((fb.height || 0) - (fa.height || 0)) * k;
+    const kb = this.t < 1 ? this.local('body', this.t) : 1;
+    this.rig.tilt.quaternion.slerpQuaternions(a.tilt, b.tilt, kb);
+    this.height = (fa.height || 0) + ((fb.height || 0) - (fa.height || 0)) * kb;
     for (const key of Object.keys(fb.params || {})) {
       const x = fa.params?.[key] ?? fb.params[key];
       this.params[key] = x + (fb.params[key] - x) * k;
     }
     // parts let go in the middle of the change and lock back at the end
-    this.rig.pulse(this.t < 1 ? Math.sin(Math.PI * this.t) * 0.3 : 0);
+    this.rig.pulse(this.t < 1 ? Math.sin(Math.PI * this.t) * (fa.steps || fb.steps ? 0.12 : 0.3) : 0);
   }
 }
