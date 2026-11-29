@@ -14,7 +14,7 @@ const build = () => {
   return { rig, model };
 };
 const settle = (rig, forms) => {
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 360; i++) {
     forms?.update(1 / 60);
     rig.update(1 / 60);
   }
@@ -74,7 +74,8 @@ test('teardown lifts the robot so the legs never go through the floor', () => {
 test('forms only name joints that exist, and a form change arrives', () => {
   const { rig } = build();
   for (const [id, f] of Object.entries(FORMS)) {
-    for (const joint of Object.keys(f.joints || {})) assert.ok(rig.parts.has(joint), `${id}: ${joint}`);
+    // pauldrons are their own joint only on the Blender model; the coded fallback simply ignores them
+    for (const joint of Object.keys(f.joints || {})) assert.ok(rig.parts.has(joint) || /^pauldron_/.test(joint), `${id}: ${joint}`);
     for (const key of Object.keys(FORMS.sentinel.params)) assert.equal(typeof f.params[key], 'number', `${id}.${key}`);
   }
   const forms = new Forms(rig, FORMS, 'sentinel');

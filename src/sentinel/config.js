@@ -57,17 +57,40 @@ export const FORMS = {
   },
   vehicle: {
     label: 'Starship',
-    caption: 'Vehicle form: flies a patrol circuit',
-    tilt: [90, 0, 0],
-    height: 2.5,
+    caption: 'Vehicle form: a delta-wing ship that flies a patrol circuit',
+    // he tips onto his back and turns head-first: the chest and core face up as the cockpit,
+    // the head end is the nose and the soles are the engine exhausts
+    tilt: [90, 180, 0],
+    height: 2.4,
+    duration: 4.2,
     joints: {
-      helm: [-80, 0, 0], abdomen: [-2, 0, 0],
-      // arms reach ahead to make the nose, legs lock together as the engine block
-      ...pair('shoulder', [-176, 0, -10]), ...pair('forearm', [-4, 0, 0]),
-      ...pair('thigh', [0, 0, -6]), ...pair('knee', [0, 0, 0]), ...pair('boot', [6, 0, 0]),
-      ...pair('wingdrive', [0, 0, -24]),
+      abdomen: [0, 0, 0], chest: [-4, 0, 0],
+      // arms close flat along the hull as side strakes
+      ...pair('shoulder', [6, 0, -7]), ...pair('forearm', [2, 0, 3]),
+      // shoulder armour folds forward over the head socket to make the nose cone
+      ...pair('pauldron', [-38, 0, 34]),
+      // legs straighten and close into one twin-engine block
+      ...pair('thigh', [2, 0, -8]), ...pair('knee', [0, 0, 0]), ...pair('boot', [4, 0, 2]),
+      // wing arms drop to the middle of the hull so the fans become delta wings
+      ...pair('wingdrive', [-10, 0, -72]),
     },
-    params: { fanTop: -6, fanBottom: -66, thrust: 6, wingBeat: 0.1, grid: 0, fly: 1 },
+    move: {
+      helm: [0, -0.3, -0.08],
+      pauldron: [-0.32, 0.36, 0.06],
+      shoulder: [-0.06, -0.06, -0.02],
+      thigh: [-0.07, 0.12, 0],
+      wingdrive: [0.04, -0.46, -0.04],
+    },
+    scale: { helm: 0, hand: 0 },
+    // the order he changes in: tip over, legs lock, arms fold in, head stows and the nose closes, wings sweep
+    steps: [
+      [0.0, 0.42, ['body']],
+      [0.12, 0.5, ['thigh', 'knee', 'boot']],
+      [0.26, 0.62, ['shoulder', 'upperarm', 'forearm', 'hand']],
+      [0.4, 0.78, ['helm', 'pauldron', 'abdomen', 'chest']],
+      [0.55, 1.0, ['wingdrive', 'blades']],
+    ],
+    params: { fanTop: 34, fanBottom: -16, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
   },
 };
 

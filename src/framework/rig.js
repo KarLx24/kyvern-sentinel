@@ -27,6 +27,7 @@ export class Part {
     this.sub = 0;
     this.subTarget = 0;
     this.offset = new THREE.Vector3(); // extra pivot offset set by behaviours each frame
+    this.formOffset = new THREE.Vector3(); // where the current form slides this part, set by Forms
 
     this.pivot = new THREE.Group();
     this.pivot.name = `${this.id}:pivot`;
@@ -172,7 +173,7 @@ export class Rig {
       p.sep = damp(p.sep, p.sepTarget, 5.5, dt);
       p.sub = damp(p.sub, p.subTarget, 6.5, dt);
       const k = Math.max(p.sep, pulse) * this.spread;
-      p.pivot.position.copy(p.home).add(p.offset);
+      p.pivot.position.copy(p.home).add(p.offset).add(p.formOffset);
       p.shift.position.copy(p.explode).multiplyScalar(k);
       for (const s of p.subs) s.object.position.copy(s.home).addScaledVector(s.dir, p.sub * this.spread);
       // running total of downward travel along the chain
