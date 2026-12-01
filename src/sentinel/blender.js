@@ -20,6 +20,7 @@ const CENTRE = [
   { id: 'abdomen', node: 'abdomen', parent: 'pelvis', label: 'Abdomen', section: 'torso', explode: [0, 0.26, 0], note: 'Waist joint with sliding plates.' },
   { id: 'chest', node: 'chest', parent: 'abdomen', label: 'Chest', section: 'torso', explode: [0, 0.3, 0], note: 'Rib cage, pectoral plates and the back pack.' },
   { id: 'core', node: 'core', parent: 'chest', label: 'Core', section: 'core', explode: [0, 0, 0.7], note: 'Reactor. Its light changes with what Kyvern is doing.' },
+  { id: 'prow', node: 'prow', parent: 'chest', label: 'Prow', section: 'torso', explode: [0, 0, 0.6], stowed: true, note: 'Starship nose: hull, canopy, canards and chines. Folded inside the chest until he transforms.' },
   { id: 'helm', node: 'helm', parent: 'chest', label: 'Helm', section: 'helm', explode: [0, 0.45, 0], note: 'Head. Lens eyes under a layered brow, a closed mouth of lip plates, a three-blade crown and swept temple fins.' },
 ];
 const SIDE = [
@@ -31,6 +32,7 @@ const SIDE = [
   { id: 'thigh', parent: 'pelvis', label: 'Thigh', section: 'legs', explode: [0.24, -0.34, 0], note: 'Hip joint in bronze, armour front and back.' },
   { id: 'knee', parent: 'thigh', label: 'Knee and shin', section: 'legs', explode: [0, -0.34, 0], note: 'Knee drum, shin shell with the bronze V, pistons behind.' },
   { id: 'boot', parent: 'knee', label: 'Boot', section: 'boots', explode: [0, -0.3, 0], note: 'Ankle, toe cap and heel.' },
+  { id: 'nacelle', parent: 'pelvis', label: 'Engine pod', section: 'legs', explode: [0.4, 0, 0], stowed: true, note: 'Starship engine nacelle: shell, intake ring and tail fin. Folded away at the hip until he transforms.' },
   { id: 'wingdrive', parent: 'chest', label: 'Wing drive', section: 'wings', explode: [0.4, 0.35, -0.45], pivot: [0.26, 0.42, 0.42], note: 'Arm and bronze spar that carry the fan, with four rotors.' },
 ];
 const MINOR = /^(bolt|marker|seam|housing lug|.* bolt|.* pin|.* light)$/i;

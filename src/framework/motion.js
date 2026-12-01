@@ -20,6 +20,7 @@ export class Walker {
     this.heading = 0;
     this.phase = 0;
     this.gait = 0; // 0 standing, 1 full stride
+    this.bank = { pitch: 0, roll: 0 };
     this.speed = 0;
     this.onStart = null;
     window.addEventListener('keydown', (e) => {
@@ -90,7 +91,9 @@ export class Walker {
     }
     // step bounce, and banking into turns while flying
     this.bob = (-0.035 + 0.05 * Math.abs(c)) * g;
-    if (flying) f.nudge('pelvis', -0.12 * this.fwd, 0, -0.45 * this.turn);
+    // flying, the whole body banks into turns and dips its nose a little at speed (the page applies
+    // it to the tilt group, so it works whatever shape the form is)
+    this.bank = flying ? { pitch: 0.06 * this.fwd, roll: -0.4 * this.turn } : { pitch: 0, roll: 0 };
   }
 }
 

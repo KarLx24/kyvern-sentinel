@@ -161,6 +161,7 @@ const api = {
     for (let i = 0; i < n; i++) tick(dt);
   },
   rig,
+  forms,
   stage,
 };
 window.sentinel = api;
@@ -326,6 +327,7 @@ function labels(dt) {
     if (scr.visible && alpha > 0.05) out.push({ key, text, ax: scr.x, ay: scr.y, sub, alpha });
   };
   for (const p of rig.parts.values()) {
+    if (!p.pivot.visible) continue; // folded away in this form (the starship's nose and engine pods while he stands)
     // the pieces of a part are only named when that one part is open, never in a full teardown
     if (p === app.openPart && p.sub > 0.05) {
       for (const s of p.subs) push(`${p.id}/${s.name}`, s.name, anchor(s, [s.object], tmp), true, Math.min(1, p.sub * 1.4));
@@ -407,6 +409,8 @@ function telemetry(dt) {
 const clock = new THREE.Clock();
 const focus = new THREE.Vector3();
 const wingNow = { top: 0, bottom: 0 };
+const bankQ = new THREE.Quaternion();
+const bankE = new THREE.Euler();
 const glowBase = { glow: ROLES.glow.glow, core: ROLES.core.glow };
 let time = 0;
 const manual = query.get('manual') === '1'; // frames are advanced by sentinel.step(), for captures
@@ -438,6 +442,7 @@ function tick(real) {
   walker.update(dt, flying);
   behaviour.update(dt, st, flying ? 0.3 : 1);
   forms.update(dt);
+  if (walker.bank.pitch || walker.bank.roll) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll)));
   rig.update(dt);
 
   // the model's own moving pieces

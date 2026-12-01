@@ -57,40 +57,42 @@ export const FORMS = {
   },
   vehicle: {
     label: 'Starship',
-    caption: 'Vehicle form: a delta-wing ship that flies a patrol circuit',
-    // he tips onto his back and turns head-first: the chest and core face up as the cockpit,
-    // the head end is the nose and the soles are the engine exhausts
-    tilt: [90, 180, 0],
+    caption: 'Vehicle form: he comes apart and rebuilds himself as a starship',
+    // Every part lets go, flies to its place on the ship and locks in. The spine lies flat with the
+    // chest forward and the reactor on top; the prow comes out of the chest as the nose; the legs
+    // become the twin engines with the soles as exhausts; the forearms are the nose cannons; the
+    // shoulder armour sits over the engines as intakes; the wing fans sweep back as delta wings.
+    // `place` is where each part's middle goes (x out to the left, y up, z forward, from the hips).
     height: 2.4,
-    duration: 4.2,
-    joints: {
-      abdomen: [0, 0, 0], chest: [-4, 0, 0],
-      // arms close flat along the hull as side strakes
-      ...pair('shoulder', [6, 0, -7]), ...pair('forearm', [2, 0, 3]),
-      // shoulder armour folds forward over the head socket to make the nose cone
-      ...pair('pauldron', [-38, 0, 34]),
-      // legs straighten and close into one twin-engine block
-      ...pair('thigh', [2, 0, -8]), ...pair('knee', [0, 0, 0]), ...pair('boot', [4, 0, 2]),
-      // wing arms drop to the middle of the hull so the fans become delta wings
-      ...pair('wingdrive', [-10, 0, -72]),
+    duration: 5.4,
+    burst: 0.85,
+    place: {
+      pelvis: { at: [0, 0, -0.55], turn: [['x', -90], ['y', 180]] },
+      prow: { at: [0, 0.02, 1.25] },
+      thigh: { at: [0.4, -0.06, -1.0], turn: [['x', 90]] },
+      knee: { at: [0.4, -0.06, -1.86], turn: [['x', 90]] },
+      boot: { at: [0.4, 0.0, -2.45], turn: [['x', 90], ['z', 180]] },
+      shoulder: { at: [0.5, -0.06, 0.15], turn: [['x', -90]] },
+      upperarm: { at: [0.52, -0.08, 0.45], turn: [['x', -90]] },
+      forearm: { at: [0.5, -0.1, 0.95], turn: [['x', -90]] },
+      pauldron: { at: [0.42, 0.18, -0.5], turn: [['y', 180]] },
+      nacelle: { at: [0.4, 0.06, -1.45] },
+      wingdrive: { at: [0.75, 0.05, -0.55], turn: [['x', -90]] },
     },
-    move: {
-      helm: [0, -0.3, -0.08],
-      pauldron: [-0.32, 0.36, 0.06],
-      shoulder: [-0.06, -0.06, -0.02],
-      thigh: [-0.07, 0.12, 0],
-      wingdrive: [0.04, -0.46, -0.04],
-    },
-    scale: { helm: 0, hand: 0 },
-    // the order he changes in: tip over, legs lock, arms fold in, head stows and the nose closes, wings sweep
+    scale: { helm: 0, hand: 0, prow: 1, nacelle: 1 },
+    // the order the parts fly in: the spine turns first, the legs and arms follow, the nose
+    // comes out of the chest, and the wings sweep back last
     steps: [
-      [0.0, 0.42, ['body']],
-      [0.12, 0.5, ['thigh', 'knee', 'boot']],
-      [0.26, 0.62, ['shoulder', 'upperarm', 'forearm', 'hand']],
-      [0.4, 0.78, ['helm', 'pauldron', 'abdomen', 'chest']],
-      [0.55, 1.0, ['wingdrive', 'blades']],
+      [0.0, 0.5, ['body']],
+      [0.1, 0.45, ['helm', 'hand']],
+      [0.15, 0.62, ['pelvis', 'abdomen', 'chest', 'core']],
+      [0.2, 0.7, ['thigh', 'knee', 'boot']],
+      [0.45, 0.85, ['nacelle']],
+      [0.25, 0.72, ['shoulder', 'pauldron', 'upperarm', 'forearm']],
+      [0.3, 0.8, ['prow']],
+      [0.35, 0.86, ['wingdrive', 'blades']],
     ],
-    params: { fanTop: 34, fanBottom: -16, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
+    params: { fanTop: 30, fanBottom: 54, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
   },
 };
 

@@ -137,3 +137,29 @@ test('the tour plays chapters in order and hands back at the end', () => {
   tour.stop();
   assert.equal(tour.active, null);
 });
+
+test('a form can put a part anywhere: its middle lands where the form says, mirrored on the right', () => {
+  const { rig } = build();
+  const forms = new Forms(rig, FORMS, 'sentinel');
+  forms.set('vehicle');
+  settle(rig, forms);
+  rig.root.updateMatrixWorld(true);
+  const tiltInv = rig.tilt.matrixWorld.clone().invert();
+  const middle = (id) => {
+    const box = new THREE.Box3();
+    rig.get(id).body.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.computeBoundingBox();
+      box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+    });
+    return box.getCenter(new THREE.Vector3()).applyMatrix4(tiltInv);
+  };
+  const at = FORMS.vehicle.place.forearm.at;
+  const l = middle('forearm_l');
+  const r = middle('forearm_r');
+  assert.ok(l.distanceTo(new THREE.Vector3(...at)) < 1e-3, `left forearm at ${l.toArray()}`);
+  assert.ok(r.distanceTo(new THREE.Vector3(-at[0], at[1], at[2])) < 1e-3, `right forearm at ${r.toArray()}`);
+  forms.set('sentinel');
+  settle(rig, forms);
+  assert.ok(rig.get('forearm_l').formOffset.length() < 1e-6);
+});

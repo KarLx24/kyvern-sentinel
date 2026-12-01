@@ -716,6 +716,31 @@ plate('Skull ridge', ridge, 0.05, A2, helm, (-0.025, 0.03, 0.0), (0, 0, 90), ins
 plate('Crown light', [(0.0, 0.405), (0.013, 0.45), (0.0, 0.53), (-0.013, 0.45)], 0.041, G, helm, (0, -0.205, 0.0), (-7, 0, 0), round=0, detail=False)
 
 
+# ---- prow: the starship's nose ---------------------------------------------------------------
+# Folded away inside the chest while he stands; it comes out when he turns into the starship and
+# closes onto the front of his chest. Built the way it sits on the ship: nose along -Y, top up.
+prow = empty('prow', chest, (0, 0, 0.3))
+PR = (90, 0, 0)  # lofts run along z; this lays them nose-forward
+loft('Prow hull', [dict(z=0.0, w=1.0, d=0.5, c=0.1), dict(z=0.7, w=0.98, d=0.52, c=0.11, y=0.02), dict(z=1.5, w=0.74, d=0.4, c=0.1),
+                   dict(z=2.2, w=0.38, d=0.22, c=0.06, y=-0.06), dict(z=2.7, w=0.07, d=0.06, c=0.02, y=-0.1)],
+     A, prow, (0, 0.05, 0), PR, bevel=0.02, lines=(0.3, 0.6))
+loft('Prow keel', [dict(z=0.1, w=0.7, d=0.2, c=0.05), dict(z=1.2, w=0.5, d=0.2, c=0.05), dict(z=2.0, w=0.2, d=0.1, c=0.03)],
+     A2, prow, (0, 0.0, -0.24), PR, bevel=0.012, lines=())
+loft('Canopy', [dict(z=0.0, w=0.48, d=0.26, c=0.1), dict(z=0.45, w=0.46, d=0.3, c=0.12), dict(z=1.0, w=0.32, d=0.22, c=0.09), dict(z=1.35, w=0.1, d=0.06, c=0.03)],
+     VIS, prow, (0, -0.3, 0.24), PR, bevel=0.01, lines=())
+beam('Canopy frame', (0, -0.28, 0.4), (0, -1.6, 0.27), 0.05, 0.05, T, prow, bevel=0.01)
+box('Prow collar', (1.04, 0.14, 0.5), F, prow, (0, 0.06, 0.0), bevel=0.03)
+for s in (1, -1):
+    beam('Prow chine', (s * 0.5, -0.05, -0.04), (s * 0.17, -2.4, -0.12), 0.05, 0.07, T, prow, bevel=0.012)
+    seam(prow, [(s * 0.34, -0.25, 0.25), (s * 0.3, -1.3, 0.2), (s * 0.12, -2.25, 0.05)], width=0.02, depth=0.014)
+    plate('Canard', mx([(0.42, 0.0), (0.9, -0.36), (0.92, -0.46), (0.74, -0.42), (0.4, -0.3)], s), 0.04, A2, prow, (0, -1.15, -0.04), PR, inset=0.012, bevel=0.006)
+    plate('Canard edge', mx([(0.86, -0.36), (0.92, -0.46), (0.74, -0.42)], s), 0.045, T, prow, (0, -1.15, -0.04), PR, inset=0.006, round=0.006, detail=False)
+    box('Prow light', (0.14, 0.02, 0.03), G, prow, (s * 0.11, -2.28, 0.0), (0, 0, s * -24), bevel=0)
+    vents('Prow vent', prow, (s * 0.47, -0.45, 0.02), 4, (0.03, 0.1, 0.16), (0, -0.07, 0), F, (0, 0, s * -4))
+    marker(prow, (s * 0.38, -0.9, -0.1), 0.08, 0.024, (0, 0, s * 12))
+    bolts(prow, [(s * 0.32, -0.05), (s * 0.32, 0.1)], 0.13, 0.012, T)
+
+
 # ---- one side: arm, leg, wing. Built once; the right side is the same build under a mirror. --
 def build_side(tag, mirror):
     side_c = empty('chest_side_' + tag, chest, mirror=mirror)
@@ -851,6 +876,23 @@ def build_side(tag, mirror):
         cyl('Heel piston', 0.016, 0.22, T, bt, (sx, 0.2, -0.05), seg=10, rot=(20, 0, 0), bevel=0.002)
     box('Sole', (0.38, 0.78, 0.035), F, bt, (0, -0.11, -0.29), bevel=0.01)
     marker(bt, (0, -0.405, -0.1), 0.05, 0.022, (-28, 0, 0))
+
+    # engine pod: folded away at the hip while he stands; in the starship it closes over the leg
+    # as an engine nacelle with an intake ring in front and a tail fin on top
+    nc = empty('nacelle_' + tag, side_p, (0.4, 0, -0.6))
+    loft('Nacelle shell', [dict(z=0.0, w=0.66, d=0.62, c=0.26), dict(z=0.35, w=0.74, d=0.7, c=0.3), dict(z=1.8, w=0.76, d=0.7, c=0.3),
+                           dict(z=2.45, w=0.72, d=0.66, c=0.28), dict(z=2.62, w=0.64, d=0.58, c=0.25)],
+         A, nc, (0, 1.3, 0), (90, 0, 0), bevel=0.02, lines=(0.22, 0.55))
+    torus('Intake ring', 0.3, 0.045, T, nc, (0, -1.33, 0), 'y', seg=48)
+    cyl('Intake fan', 0.27, 0.05, F, nc, (0, -1.3, 0), 'y', seg=40, bevel=0)
+    cyl('Intake hub', 0.09, 0.12, T, nc, (0, -1.32, 0), 'y', seg=24)
+    torus('Nacelle band', 0.37, 0.022, T, nc, (0, 0.3, 0), 'y', seg=48)
+    torus('Nacelle band', 0.37, 0.022, T, nc, (0, 0.42, 0), 'y', seg=48)
+    seam(nc, [(0.385, 1.0, 0.02), (0.39, -1.05, 0.02)], width=0.022, depth=0.016)
+    plate('Tail fin', [(0.1, 0.0), (0.75, 0.0), (1.2, 0.62), (1.02, 0.66), (0.5, 0.18)], 0.04, A2, nc, (0.06, -0.2, 0.3), (0, -14, 90), inset=0.012, bevel=0.006)
+    plate('Tail fin edge', [(0.95, 0.5), (1.2, 0.62), (1.02, 0.66)], 0.045, T, nc, (0.06, -0.2, 0.3), (0, -14, 90), inset=0.006, round=0.006, detail=False)
+    marker(nc, (0.37, -0.6, -0.12), 0.08, 0.024, (0, 0, 90))
+    vents('Nacelle vent', nc, (0.0, 0.7, -0.34), 4, (0.3, 0.05, 0.03), (0, -0.09, 0), F)
 
     # wing drive
     WR = Vector((1.02, 0.44, 1.16))
