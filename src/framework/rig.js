@@ -28,6 +28,7 @@ export class Part {
     this.subTarget = 0;
     this.offset = new THREE.Vector3(); // extra pivot offset set by behaviours each frame
     this.formOffset = new THREE.Vector3(); // where the current form slides this part, set by Forms
+    this.stowed = !!def.stowed; // folded away (scale 0) unless a form brings it out
 
     this.pivot = new THREE.Group();
     this.pivot.name = `${this.id}:pivot`;
@@ -157,8 +158,9 @@ export class Rig {
   }
 
   // A short pulse of separation, used while changing form.
-  pulse(amount) {
+  pulse(amount, pieces = 0) {
     this._pulse = amount;
+    this._pulseSub = pieces;
   }
 
   isOpen() {
@@ -168,6 +170,7 @@ export class Rig {
 
   update(dt) {
     const pulse = this._pulse || 0;
+    const pulseSub = this._pulseSub || 0;
     let lowest = 0;
     for (const p of this.parts.values()) {
       p.sep = damp(p.sep, p.sepTarget, 5.5, dt);
@@ -175,7 +178,8 @@ export class Rig {
       const k = Math.max(p.sep, pulse) * this.spread;
       p.pivot.position.copy(p.home).add(p.offset).add(p.formOffset);
       p.shift.position.copy(p.explode).multiplyScalar(k);
-      for (const s of p.subs) s.object.position.copy(s.home).addScaledVector(s.dir, p.sub * this.spread);
+      const sub = Math.max(p.sub, pulseSub) * this.spread;
+      for (const s of p.subs) s.object.position.copy(s.home).addScaledVector(s.dir, sub);
       // running total of downward travel along the chain
       const parent = p.parent ? this.parts.get(p.parent) : null;
       p._down = (parent ? parent._down : 0) + p.explode.y * p.sep * this.spread;
