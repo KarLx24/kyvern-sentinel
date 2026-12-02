@@ -63,9 +63,11 @@ export const FORMS = {
     // become the twin engines with the soles as exhausts; the forearms are the nose cannons; the
     // shoulder armour sits over the engines as intakes; the wing fans sweep back as delta wings.
     // `place` is where each part's middle goes (x out to the left, y up, z forward, from the hips).
+    // It is slow on purpose (11 s) so every step reads: he rises and cracks open, then one group at
+    // a time flies clear with its pieces opened up, swings to its new place and locks in with a flash.
     height: 2.4,
-    duration: 5.4,
-    burst: 0.85,
+    duration: 11,
+    burst: 0.9,
     place: {
       pelvis: { at: [0, 0, -0.55], turn: [['x', -90], ['y', 180]] },
       prow: { at: [0, 0.02, 1.25] },
@@ -83,14 +85,14 @@ export const FORMS = {
     // the order the parts fly in: the spine turns first, the legs and arms follow, the nose
     // comes out of the chest, and the wings sweep back last
     steps: [
-      [0.0, 0.5, ['body']],
-      [0.1, 0.45, ['helm', 'hand']],
-      [0.15, 0.62, ['pelvis', 'abdomen', 'chest', 'core']],
-      [0.2, 0.7, ['thigh', 'knee', 'boot']],
-      [0.45, 0.85, ['nacelle']],
-      [0.25, 0.72, ['shoulder', 'pauldron', 'upperarm', 'forearm']],
-      [0.3, 0.8, ['prow']],
-      [0.35, 0.86, ['wingdrive', 'blades']],
+      [0.0, 0.3, ['body']],
+      [0.06, 0.2, ['helm', 'hand']],
+      [0.1, 0.34, ['pelvis', 'abdomen', 'chest', 'core']],
+      [0.26, 0.48, ['thigh', 'knee', 'boot']],
+      [0.36, 0.56, ['shoulder', 'pauldron', 'upperarm', 'forearm']],
+      [0.46, 0.64, ['nacelle']],
+      [0.56, 0.76, ['prow']],
+      [0.68, 0.94, ['wingdrive', 'blades']],
     ],
     params: { fanTop: 30, fanBottom: 54, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
   },

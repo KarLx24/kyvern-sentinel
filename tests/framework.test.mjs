@@ -14,7 +14,7 @@ const build = () => {
   return { rig, model };
 };
 const settle = (rig, forms) => {
-  for (let i = 0; i < 360; i++) {
+  for (let i = 0; i < 900; i++) {
     forms?.update(1 / 60);
     rig.update(1 / 60);
   }

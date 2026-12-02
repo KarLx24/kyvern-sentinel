@@ -63,6 +63,7 @@ export class Forms {
       this.cache[id] = { joints, move, scale, tilt: toQuat(f.tilt) };
     }
     this.v = new THREE.Vector3();
+    this.locks = []; // parts that just locked into place this frame (a bursting form); the page reads and clears it
   }
 
   // Where every part sits at rest, in the frame of the tilt group: its pivot, the fixed link from
@@ -130,16 +131,21 @@ export class Forms {
   // How far along part `id` is, given the overall progress t. A form with `steps` changes its
   // parts one group after another; everything else moves over the whole change.
   local(id, t) {
+    return ease(this.localRaw(id, t));
+  }
+
+  // The same, before easing: 0 when the part starts to move, 1 when it has arrived.
+  localRaw(id, t) {
     const out = this.forms[this.current].steps;
     const back = this.forms[this.from].steps;
     const steps = out || back;
-    if (!steps) return ease(t);
+    if (!steps) return t;
     for (const [a, b, ids] of steps) {
       if (!ids.some((p) => id === p || id.startsWith(`${p}_`))) continue;
       const [s, e] = out ? [a, b] : [1 - b, 1 - a];
-      return ease(Math.min(1, Math.max(0, (t - s) / (e - s))));
+      return Math.min(1, Math.max(0, (t - s) / (e - s)));
     }
-    return ease(t);
+    return t;
   }
 
   get busy() {
@@ -173,8 +179,16 @@ export class Forms {
     const fa = this.forms[this.from];
     const fb = this.forms[this.current];
 
+    const bursting = fb.burst ?? fa.burst;
+    const burst = this.t < 1 ? bursting : 0;
     for (const [id, part] of this.rig.parts) {
-      const kp = this.t < 1 ? this.local(id, this.t) : 1;
+      const raw = this.t < 1 ? this.localRaw(id, this.t) : 1;
+      const kp = ease(raw);
+      // a bursting form throws each part well clear just as it starts to move, carries it to its
+      // new place while its pieces hang open, and locks it in when it arrives
+      part.formBurst = burst ? burst * ease(Math.min(1, raw / 0.28)) * (1 - ease(Math.min(1, Math.max(0, (raw - 0.6) / 0.4)))) : 0;
+      if (bursting && part.lastRaw < 0.97 && raw >= 0.97 && b.scale[id] > 0.01) this.locks.push(part);
+      part.lastRaw = raw;
       part.pivot.quaternion.slerpQuaternions(a.joints[id], b.joints[id], kp);
       part.formOffset.lerpVectors(a.move[id], b.move[id], kp);
       const sc = a.scale[id] + (b.scale[id] - a.scale[id]) * kp;
@@ -193,14 +207,12 @@ export class Forms {
       this.params[key] = x + (fb.params[key] - x) * k;
     }
     // parts let go in the middle of the change and lock back at the end; a form with `burst`
-    // throws them well apart first, holds them there while they change places, then locks them in
-    const burst = fb.burst ?? fa.burst;
+    // first cracks the whole body open a little, then each part flies on its own (above)
     if (this.t >= 1) this.rig.pulse(0);
-    else if (burst) {
+    else if (bursting) {
       const t = fb.burst != null ? this.t : 1 - this.t;
-      const up = ease(Math.min(1, t / 0.22));
-      const down = ease(Math.min(1, Math.max(0, (t - 0.6) / 0.32)));
-      this.rig.pulse(burst * up * (1 - down), burst * 0.8 * up * (1 - down));
+      const crack = 0.3 * ease(Math.min(1, t / 0.1)) * (1 - ease(Math.min(1, Math.max(0, (t - 0.72) / 0.22))));
+      this.rig.pulse(crack, crack * 0.7);
     } else this.rig.pulse(Math.sin(Math.PI * this.t) * (fa.steps || fb.steps ? 0.12 : 0.3));
   }
 }
