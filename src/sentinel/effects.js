@@ -137,9 +137,71 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
   stage.scene.add(streaks);
   const wrap = (v, c) => c + ((((v - c + SPAN / 2) % SPAN) + SPAN) % SPAN) - SPAN / 2;
 
+  // sparks: a short spray of hot specks where a part locks into place while he changes form
+  const SPARKS = 480;
+  const sparkPos = new Float32Array(SPARKS * 3);
+  const sparkCol = new Float32Array(SPARKS * 3);
+  const sparkVel = new Float32Array(SPARKS * 3);
+  const sparkLife = new Float32Array(SPARKS);
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+  sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
+  const sparkDot = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const g = c.getContext('2d');
+    const r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    r.addColorStop(0, 'rgba(255,255,255,1)');
+    r.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+    r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 32, 32);
+    return new THREE.CanvasTexture(c);
+  })();
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.07, map: sparkDot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sparks.frustumCulled = false;
+  stage.scene.add(sparks);
+  let nextSpark = 0;
+  const hot = new THREE.Color('#fff2d6');
+  const tint = new THREE.Color();
+  const spark = (at, n = 36) => {
+    tint.copy(paint.mats.glow.emissive).lerp(hot, 0.45);
+    for (let k = 0; k < n; k++) {
+      const i = nextSpark;
+      nextSpark = (nextSpark + 1) % SPARKS;
+      const u = Math.random() * 2 - 1;
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(1 - u * u);
+      const v = 1.2 + Math.random() * 2.6;
+      sparkPos.set([at.x, at.y, at.z], i * 3);
+      sparkVel.set([r * Math.cos(a) * v, u * v + 1.2, r * Math.sin(a) * v], i * 3);
+      sparkLife[i] = 0.35 + Math.random() * 0.5;
+    }
+  };
+
   return {
     flames,
+    spark,
     update(dt, time) {
+      for (let i = 0; i < SPARKS; i++) {
+        if (sparkLife[i] <= 0) {
+          sparkCol[i * 3] = sparkCol[i * 3 + 1] = sparkCol[i * 3 + 2] = 0;
+          continue;
+        }
+        sparkLife[i] -= dt;
+        sparkVel[i * 3 + 1] -= 7 * dt;
+        for (let j = 0; j < 3; j++) {
+          sparkVel[i * 3 + j] *= 1 - 1.8 * dt;
+          sparkPos[i * 3 + j] += sparkVel[i * 3 + j] * dt;
+        }
+        const f = Math.max(0, Math.min(1, sparkLife[i] * 2.2));
+        sparkCol[i * 3] = tint.r * f * 2;
+        sparkCol[i * 3 + 1] = tint.g * f * 2;
+        sparkCol[i * 3 + 2] = tint.b * f * 2;
+      }
+      sparkGeo.attributes.position.needsUpdate = true;
+      sparkGeo.attributes.color.needsUpdate = true;
+
       const glow = paint.mats.glow.emissive;
       // flames follow the thrust the form asks for, with a kick when the user flies him
       const thrust = Math.max(0, Math.min(1.4, (paint.mats.thrust.emissiveIntensity - 0.6) / 5));

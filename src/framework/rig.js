@@ -28,6 +28,8 @@ export class Part {
     this.subTarget = 0;
     this.offset = new THREE.Vector3(); // extra pivot offset set by behaviours each frame
     this.formOffset = new THREE.Vector3(); // where the current form slides this part, set by Forms
+    this.formBurst = 0; // how far a bursting form change has thrown this part out, set by Forms
+    this.lastRaw = 1;
     this.stowed = !!def.stowed; // folded away (scale 0) unless a form brings it out
 
     this.pivot = new THREE.Group();
@@ -175,10 +177,10 @@ export class Rig {
     for (const p of this.parts.values()) {
       p.sep = damp(p.sep, p.sepTarget, 5.5, dt);
       p.sub = damp(p.sub, p.subTarget, 6.5, dt);
-      const k = Math.max(p.sep, pulse) * this.spread;
+      const k = Math.max(p.sep, pulse, p.formBurst) * this.spread;
       p.pivot.position.copy(p.home).add(p.offset).add(p.formOffset);
       p.shift.position.copy(p.explode).multiplyScalar(k);
-      const sub = Math.max(p.sub, pulseSub) * this.spread;
+      const sub = Math.max(p.sub, pulseSub, p.formBurst * 0.9) * this.spread;
       for (const s of p.subs) s.object.position.copy(s.home).addScaledVector(s.dir, sub);
       // running total of downward travel along the chain
       const parent = p.parent ? this.parts.get(p.parent) : null;

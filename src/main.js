@@ -61,6 +61,7 @@ const app = {
 };
 let wingVel = 0; // how fast the wings are moving, so they ease in and out and can turn round mid-way
 let homing = false; // true while he flies himself back to the pad
+let cine = null; // the camera move while he transforms
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
 
 // ---- HUD -------------------------------------------------------------------------------
@@ -122,8 +123,16 @@ const api = {
       setOpen('overview', null);
       behaviour.surge = 1;
       if (id !== 'vehicle') homing = true; // fly back to the pad and land
-      // the starship is best seen from above and behind; every other form from the front
-      if (id !== 'vehicle') stage.view(Math.atan2(stage.homeDir.x, stage.homeDir.z), Math.asin(stage.homeDir.y));
+      const homeAz = Math.atan2(stage.homeDir.x, stage.homeDir.z);
+      const homeEl = Math.asin(stage.homeDir.y);
+      if (FORMS[id].burst != null || FORMS[forms.from].burst != null) {
+        // a full transformation: the camera comes in a little and circles him slowly while it plays
+        const off = new THREE.Vector3().subVectors(stage.camera.position, stage.controls.target);
+        const az = Math.atan2(off.x, off.z);
+        const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
+        const toHome = Math.atan2(Math.sin(homeAz - az), Math.cos(homeAz - az));
+        cine = id === 'vehicle' ? { az, turn: 1.15, el, el2: 0.4, zoom: 1.75 } : { az, turn: toHome, el, el2: homeEl, zoom: 1.6 };
+      } else if (id !== 'vehicle') stage.view(homeAz, homeEl); // every other form is seen from the front
     }
     hud.setForm(id);
   },
@@ -410,6 +419,8 @@ const clock = new THREE.Clock();
 const focus = new THREE.Vector3();
 const wingNow = { top: 0, bottom: 0 };
 const bankQ = new THREE.Quaternion();
+const lockBox = new THREE.Box3();
+const lockAt = new THREE.Vector3();
 const bankE = new THREE.Euler();
 const glowBase = { glow: ROLES.glow.glow, core: ROLES.core.glow };
 let time = 0;
@@ -442,6 +453,21 @@ function tick(real) {
   walker.update(dt, flying);
   behaviour.update(dt, st, flying ? 0.3 : 1);
   forms.update(dt);
+  // each part that locks into place during a bursting change gives a seam flash and a spray of sparks
+  for (const part of forms.locks) {
+    behaviour.surge = Math.max(behaviour.surge, 0.6);
+    effects.spark(lockBox.setFromObject(part.body).getCenter(lockAt));
+  }
+  forms.locks.length = 0;
+  // a slow camera move round him while he transforms, a little closer in, so every step is seen
+  if (forms.busy && cine && !stage.dragging) {
+    const k = forms.t * forms.t * (3 - 2 * forms.t);
+    stage.goal = { az: cine.az + cine.turn * k, el: cine.el + (cine.el2 - cine.el) * k };
+    stage.setZoom(cine.zoom);
+  } else if (cine && !forms.busy) {
+    stage.setZoom(1);
+    cine = null;
+  }
   if (walker.bank.pitch || walker.bank.roll) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll)));
   rig.update(dt);
 
