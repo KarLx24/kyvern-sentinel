@@ -848,7 +848,110 @@ def face_vanguard():
         plate('Ear light', mx([(-0.006, 0.3), (0.006, 0.3), (0.006, 0.24), (-0.006, 0.24)], s), 0.06, G, helm, (s * 0.165, 0.03, 0.0), (0, 0, s * 90), round=0.003, detail=False)
 
 
-{'knight': face_knight, 'vanguard': face_vanguard, 'halo': face_halo, 'prism': face_prism, 'aperture': face_aperture}[FACE]()
+def fflat(name, pts, depth, mat, cx, y=-0.162, tilt=-3, **kw):
+    """A flat face piece centred at x=cx, set on the face curve and turned to follow it."""
+    kw.setdefault('detail', False)
+    kw.setdefault('round', 0.004)
+    ang = math.degrees(math.asin(max(-0.95, min(0.95, cx / FACE_R))))
+    return plate(name, [(x - cx, z) for x, z in pts], depth, mat, helm, (cx, y + wrap(cx), 0.0), (tilt, 0, ang), **kw)
+
+
+def side(name, pts, depth, mat, s, x=0.165, y=0.03, **kw):
+    """A plate on the side of the head; u in pts runs backward (negative u points forward)."""
+    kw.setdefault('detail', False)
+    return plate(name, mx(pts, s), depth, mat, helm, (s * x, y, 0.0), (0, 0, s * 90), **kw)
+
+
+def keel(name, pts, width, mat, y=-0.165, **kw):
+    """A blade standing on the centre line, pts are (forward, z); forward runs toward the viewer."""
+    kw.setdefault('detail', False)
+    kw.setdefault('round', 0.004)
+    return plate(name, [(-f, z) for f, z in pts], width, mat, helm, (width / 2, y, 0.0), (0, 0, 90), **kw)
+
+
+def glow_eye(pts, cx, s, core_scale=0.45, rim=0.008, y=-0.162):
+    """Layered eye: dark recessed socket, bronze rim, lit lens and a white-hot core."""
+    fflat('Eye socket', offset(pts, -rim - 0.006), 0.03, F, cx, y)
+    fflat('Eye rim', offset(pts, -rim), 0.038, T, cx, y, inset=0.003)
+    fflat('Eye light', pts, 0.042, G, cx, y, inset=0.002)
+    c = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+    fflat('Eye core', [(c[0] + (x - c[0]) * core_scale, c[1] + (z - c[1]) * core_scale) for x, z in pts], 0.045, CORE, cx, y, round=0.002)
+
+
+def face_warden():
+    """Heroic knight-commander: a layered helm that comes down to a sharp peak between tall,
+    determined eyes, stacked cheek guards angled forward, a broad square chin and side guards
+    that sweep forward and down along the jaw."""
+    fplate('Face core', [(-0.132, 0.345), (0.132, 0.345), (0.136, 0.2), (0.1, 0.07), (0.06, 0.045), (-0.06, 0.045), (-0.1, 0.07), (-0.136, 0.2)], 0.03, F, -0.162, round=0.01, inset=0.006)
+    fplate('Helm peak', [(-0.142, 0.372), (0.142, 0.372), (0.138, 0.318), (0.036, 0.296), (0.0, 0.25), (-0.036, 0.296), (-0.138, 0.318)], 0.052, A, -0.162, tilt=2, round=0.006, inset=0.012)
+    fplate('Helm peak trim', [(-0.11, 0.386), (0.11, 0.386), (0.1, 0.35), (0.018, 0.33), (0.0, 0.3), (-0.018, 0.33), (-0.1, 0.35)], 0.06, A2, -0.162, tilt=3, round=0.005, inset=0.01)
+    fplate('Peak edge', [(-0.004, 0.33), (0.004, 0.33), (0.002, 0.27), (-0.002, 0.27)], 0.062, T, -0.162, tilt=2, round=0.001, inset=0.002)
+    fplate('Mark light', [(0.0, 0.345), (0.007, 0.36), (0.0, 0.378), (-0.007, 0.36)], 0.066, G, -0.162, tilt=3, round=0, inset=0.002)
+    fplate('Nose', [(-0.012, 0.255), (0.012, 0.255), (0.018, 0.2), (0.0, 0.184), (-0.018, 0.2)], 0.052, A2, -0.162, round=0.004, inset=0.008)
+    fplate('Mouth', [(-0.05, 0.16), (0.05, 0.16), (0.046, 0.142), (-0.046, 0.142)], 0.04, F, -0.162, round=0.004, inset=0.004)
+    fplate('Mouth light', [(-0.038, 0.153), (0.038, 0.153), (0.038, 0.149), (-0.038, 0.149)], 0.043, G, -0.162, round=0.001, inset=0.001)
+    fplate('Chin', [(-0.07, 0.136), (0.07, 0.136), (0.078, 0.09), (0.05, 0.05), (-0.05, 0.05), (-0.078, 0.09)], 0.05, A2, -0.162, tilt=3, round=0.008, inset=0.012)
+    fplate('Chin bar', [(-0.03, 0.1), (0.03, 0.1), (0.026, 0.088), (-0.026, 0.088)], 0.056, T, -0.162, tilt=3, round=0.002, inset=0.003)
+    for s in (1, -1):
+        glow_eye(mx([(0.032, 0.262), (0.112, 0.288), (0.112, 0.25), (0.04, 0.234)], s), s * 0.072, s)
+        fplate('Cheek guard 1', mx([(0.03, 0.222), (0.134, 0.232), (0.138, 0.168), (0.07, 0.15)], s), 0.046, A, -0.162, round=0.004, inset=0.01)
+        fplate('Cheek guard 2', mx([(0.06, 0.152), (0.138, 0.164), (0.122, 0.1), (0.082, 0.085)], s), 0.04, A2, -0.162, round=0.004, inset=0.009)
+        fplate('Cheek trim', mx([(0.036, 0.222), (0.132, 0.232), (0.132, 0.226), (0.04, 0.217)], s), 0.05, T, -0.162, round=0.001, inset=0.002)
+        plate('Skull plate', mx([(-0.11, 0.41), (0.1, 0.47), (0.2, 0.37), (0.17, 0.2), (-0.07, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.03)
+        side('Side guard', [(-0.16, 0.36), (0.1, 0.4), (0.14, 0.3), (0.06, 0.12), (-0.08, 0.04), (-0.2, 0.1), (-0.12, 0.2)], 0.034, A, s, x=0.168, inset=0.01, round=0.012)
+        side('Side guard trim', [(-0.19, 0.11), (-0.08, 0.055), (-0.07, 0.07), (-0.17, 0.12)], 0.04, T, s, x=0.168, inset=0.003, round=0.003)
+        side('Side light', [(0.0, 0.32), (0.06, 0.33), (0.07, 0.29), (0.01, 0.28)], 0.042, G, s, x=0.168, round=0.003)
+
+
+def face_hawk():
+    """Bird of prey: a sharp bronze-edged keel runs from the crown down the nose like the
+    starship's prow, big lens eyes with white-hot cores sit in angled sockets, layered cheek
+    blades point forward and the side hood plates wrap the temples."""
+    fplate('Face core', [(-0.132, 0.345), (0.132, 0.345), (0.136, 0.2), (0.1, 0.075), (0.05, 0.045), (-0.05, 0.045), (-0.1, 0.075), (-0.136, 0.2)], 0.03, F, -0.162, round=0.012, inset=0.006)
+    fplate('Brow plate', [(-0.14, 0.37), (0.14, 0.37), (0.136, 0.31), (0.06, 0.3), (0.02, 0.286), (-0.02, 0.286), (-0.06, 0.3), (-0.136, 0.31)], 0.044, A2, -0.162, tilt=1, round=0.008, inset=0.01)
+    keel('Keel', [(0.0, 0.5), (0.05, 0.42), (0.085, 0.32), (0.09, 0.26), (0.06, 0.19), (0.0, 0.17)], 0.03, A, y=-0.17, inset=0.008)
+    keel('Keel edge', [(0.072, 0.36), (0.089, 0.3), (0.09, 0.26), (0.074, 0.22), (0.08, 0.27), (0.078, 0.32)], 0.034, T, y=-0.17, inset=0.003)
+    keel('Keel light', [(0.03, 0.46), (0.058, 0.4), (0.05, 0.4), (0.024, 0.45)], 0.034, G, y=-0.17, round=0.001)
+    fplate('Jaw', [(-0.1, 0.17), (0.1, 0.17), (0.09, 0.1), (0.05, 0.05), (-0.05, 0.05), (-0.09, 0.1)], 0.04, A2, -0.162, tilt=3, round=0.02, inset=0.012)
+    for k, z in enumerate((0.14, 0.118, 0.096)):
+        w = 0.05 - k * 0.01
+        fplate('Jaw vent', [(-w, z + 0.006), (w, z + 0.006), (w, z - 0.004), (-w, z - 0.004)], 0.044, G if k == 0 else F, -0.162, tilt=3, round=0.003, inset=0.002)
+    for s in (1, -1):
+        eye = mx([(0.04, 0.27), (0.07, 0.284), (0.108, 0.278), (0.118, 0.254), (0.1, 0.232), (0.056, 0.234)], s)
+        glow_eye(eye, s * 0.078, s, core_scale=0.4)
+        fplate('Cheek blade 1', mx([(0.052, 0.226), (0.138, 0.236), (0.136, 0.2), (0.06, 0.196)], s), 0.048, A, -0.162, round=0.003, inset=0.008)
+        fplate('Cheek blade 2', mx([(0.07, 0.19), (0.138, 0.196), (0.13, 0.158), (0.08, 0.16)], s), 0.044, A2, -0.162, round=0.003, inset=0.008)
+        fplate('Cheek blade 3', mx([(0.09, 0.154), (0.13, 0.152), (0.112, 0.112), (0.092, 0.12)], s), 0.04, A, -0.162, round=0.003, inset=0.007)
+        side('Hood', [(-0.17, 0.4), (0.04, 0.5), (0.2, 0.44), (0.2, 0.22), (0.02, 0.17), (-0.14, 0.24)], 0.03, A2, s, x=0.162, inset=0.01, round=0.02)
+        side('Hood edge', [(-0.17, 0.4), (-0.14, 0.24), (-0.125, 0.25), (-0.152, 0.39)], 0.036, A, s, x=0.162, inset=0.003, round=0.004)
+        cyl('Ear drum', 0.05, 0.04, F, helm, (s * 0.19, 0.06, 0.3), 'x', seg=6, rot=(30, 0, 0), bevel=0.005)
+        cyl('Ear light', 0.018, 0.046, G, helm, (s * 0.19, 0.06, 0.3), 'x', seg=6, rot=(30, 0, 0), bevel=0)
+
+
+def face_reactor():
+    """Charged up: a sharp, faceted dark face with light running through it like circuits,
+    triangular shard eyes with white-hot cores, a recessed glowing diamond in the forehead and
+    a split chin vent that glows. Panels step in layers so the light sits deep."""
+    fplate('Face shell', [(-0.13, 0.355), (0.13, 0.355), (0.142, 0.26), (0.13, 0.15), (0.07, 0.05), (-0.07, 0.05), (-0.13, 0.15), (-0.142, 0.26)], 0.034, A, -0.162, round=0.006, inset=0.01)
+    fplate('Forehead socket', [(0.0, 0.3), (0.026, 0.33), (0.0, 0.365), (-0.026, 0.33)], 0.037, F, -0.162, round=0.002, inset=0.003)
+    fplate('Forehead core', [(0.0, 0.31), (0.015, 0.33), (0.0, 0.352), (-0.015, 0.33)], 0.042, CORE, -0.162, round=0.001, inset=0.002)
+    fplate('Chin vent', [(-0.008, 0.13), (0.008, 0.13), (0.008, 0.06), (-0.008, 0.06)], 0.038, G, -0.162, round=0.002, inset=0.002)
+    for s in (1, -1):
+        eye = mx([(0.03, 0.27), (0.122, 0.292), (0.1, 0.236)], s)
+        glow_eye(eye, s * 0.084, s, core_scale=0.42, rim=0.007)
+        fplate('Brow facet', mx([(0.034, 0.296), (0.13, 0.322), (0.134, 0.306), (0.04, 0.284)], s), 0.044, A2, -0.162, tilt=-6, round=0.002, inset=0.005)
+        fplate('Cheek facet', mx([(0.03, 0.228), (0.1, 0.226), (0.138, 0.25), (0.136, 0.16), (0.07, 0.108), (0.03, 0.15)], s), 0.044, A2, -0.162, round=0.004, inset=0.009)
+        fplate('Jaw facet', mx([(0.014, 0.135), (0.06, 0.12), (0.112, 0.15), (0.072, 0.06), (0.014, 0.06)], s), 0.042, A2, -0.162, tilt=3, round=0.004, inset=0.008)
+        # circuit lines cut through the plates
+        fplate('Circuit', mx([(0.04, 0.2), (0.1, 0.2), (0.12, 0.218), (0.116, 0.222), (0.098, 0.206), (0.04, 0.206)], s), 0.048, G, -0.162, round=0.001, inset=0.001)
+        fplate('Circuit', mx([(0.02, 0.1), (0.06, 0.1), (0.09, 0.128), (0.086, 0.132), (0.058, 0.106), (0.02, 0.106)], s), 0.046, G, -0.162, tilt=3, round=0.001, inset=0.001)
+        plate('Skull plate', mx([(-0.11, 0.41), (0.1, 0.47), (0.2, 0.37), (0.17, 0.2), (-0.07, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.006)
+        side('Side panel', [(-0.12, 0.38), (0.12, 0.38), (0.16, 0.24), (0.08, 0.12), (-0.14, 0.16)], 0.03, A, s, x=0.168, inset=0.008, round=0.006)
+        side('Side circuit', [(-0.1, 0.3), (0.08, 0.3), (0.1, 0.27), (0.096, 0.266), (0.076, 0.294), (-0.1, 0.294)], 0.036, G, s, x=0.168, round=0.001)
+        side('Side core', [(0.0, 0.2), (0.03, 0.23), (0.06, 0.2), (0.03, 0.17)], 0.036, CORE, s, x=0.168, round=0.002)
+    seam(helm, [(0, -0.21, 0.37), (0, -0.18, 0.47), (0, -0.08, 0.565), (0, 0.08, 0.59)], width=0.01, depth=0.01, mat=G)
+
+{'knight': face_knight, 'vanguard': face_vanguard, 'warden': face_warden, 'hawk': face_hawk, 'reactor': face_reactor, 'halo': face_halo, 'prism': face_prism, 'aperture': face_aperture}[FACE]()
 
 # ---- prow: the starship's nose ---------------------------------------------------------------
 # Folded away inside the chest while he stands; it comes out when he turns into the starship and
