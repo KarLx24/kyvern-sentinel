@@ -676,45 +676,179 @@ def wrap(x):  # how far back the face surface sits at this x
     return FACE_R - math.sqrt(max(FACE_R * FACE_R - x * x, 0.0006))
 
 
-fplate('Face core', [(-0.132, 0.345), (0.132, 0.345), (0.132, 0.2), (0.092, 0.09), (0.04, 0.038), (-0.04, 0.038), (-0.092, 0.09), (-0.132, 0.2)], 0.03, F, -0.148, inset=0.008)
-fplate('Forehead plate', [(-0.03, 0.352), (0.03, 0.352), (0.022, 0.302), (0.0, 0.286), (-0.022, 0.302)], 0.056, A2, -0.186, inset=0.012)
-fplate('Nose bridge', [(-0.013, 0.294), (0.013, 0.294), (0.021, 0.216), (0.012, 0.198), (-0.012, 0.198), (-0.021, 0.216)], 0.058, A2, -0.19, inset=0.012)
-for s in (1, -1):
-    fplate('Brow ridge', mx([(0.012, 0.302), (0.036, 0.336), (0.132, 0.346), (0.138, 0.314), (0.062, 0.296), (0.02, 0.284)], s), 0.064, A, -0.186, tilt=-8, inset=0.014)
-    fplate('Brow crest', mx([(0.04, 0.352), (0.132, 0.362), (0.152, 0.402), (0.052, 0.378)], s), 0.044, A2, -0.182, tilt=-10, inset=0.01)
-    # the lids close the round lens down to a narrow, level stare
-    fplate('Eyelid', mx([(0.026, 0.292), (0.114, 0.304), (0.116, 0.281), (0.03, 0.2685)], s), 0.04, A, -0.184, inset=0.008)
-    fplate('Eye rim', mx([(0.03, 0.247), (0.116, 0.255), (0.12, 0.228), (0.034, 0.218)], s), 0.038, A2, -0.18, inset=0.008)
-    fplate('Upper lip', mx([(0.002, 0.192), (0.03, 0.196), (0.064, 0.176), (0.06, 0.15), (0.002, 0.157)], s), 0.048, A2, -0.19, tilt=2, inset=0.012)
-    fplate('Lower lip', mx([(0.002, 0.152), (0.05, 0.145), (0.04, 0.12), (0.002, 0.117)], s), 0.042, A, -0.188, tilt=5, inset=0.01)
-    fplate('Nose guard', mx([(0.02, 0.252), (0.036, 0.236), (0.04, 0.204), (0.024, 0.2)], s), 0.04, A, -0.19, inset=0.008)
-    fplate('Cheek plate 1', mx([(0.044, 0.214), (0.12, 0.226), (0.126, 0.19), (0.052, 0.178)], s), 0.042, A2, -0.178, inset=0.01)
-    fplate('Cheek plate 2', mx([(0.064, 0.176), (0.128, 0.188), (0.12, 0.146), (0.074, 0.132)], s), 0.038, A, -0.176, inset=0.01)
-    fplate('Cheek plate 3', mx([(0.076, 0.13), (0.119, 0.142), (0.102, 0.096), (0.072, 0.082)], s), 0.034, A2, -0.174, inset=0.008)
-    fplate('Chin half', mx([(0.004, 0.112), (0.046, 0.112), (0.052, 0.076), (0.03, 0.044), (0.004, 0.04)], s), 0.052, A, -0.186, tilt=5, inset=0.012)
-    fplate('Jaw line', mx([(0.05, 0.11), (0.072, 0.126), (0.1, 0.092), (0.062, 0.05), (0.036, 0.042)], s), 0.032, A2, -0.172, tilt=4, inset=0.008)
-    # the eye: a lit lens in a dark housing with a bronze bezel
-    ex, ez = s * 0.068, 0.262
-    ey = -0.17 + wrap(ex)
-    cyl('Eye housing', 0.034, 0.03, F, helm, (ex, ey, ez), 'y', seg=28, bevel=0.004)
-    torus('Eye bezel', 0.027, 0.0055, T, helm, (ex, ey - 0.016, ez), 'y', seg=28, tseg=8)
-    sphere('Eye light', 0.021, G, helm, (ex, ey - 0.004, ez))
-    plate('Skull plate', mx([(-0.11, 0.41), (0.1, 0.47), (0.2, 0.37), (0.17, 0.2), (-0.07, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.02)
-    # crown: three blades rising from the brow, the outer two swept outward
-    plate('Crown blade', mx([(0.04, 0.385), (0.1, 0.4), (0.19, 0.56), (0.085, 0.455)], s), 0.03, T, helm, (0, -0.2, 0.0), (-7, 0, 0), inset=0.008, round=0.006, detail=False)
-    # temple fins: three stacked blades swept back like his wings
-    cyl('Ear drum', 0.07, 0.05, F, helm, (s * 0.18, 0.04, 0.29), 'x', seg=32)
-    cyl('Ear cap', 0.042, 0.07, T, helm, (s * 0.185, 0.04, 0.29), 'x', seg=24)
-    for k in range(3):
-        ln = 0.4 - k * 0.08
-        fin = [(0.0, 0.03), (0.06, 0.055), (ln, 0.11 - k * 0.02), (ln * 0.55, 0.02), (0.05, -0.03)]
-        plate('Temple fin %d' % (k + 1), mx(fin, s), 0.018, A2 if k % 2 else A, helm, (s * (0.2 + k * 0.012), 0.03, 0.31 - k * 0.062), (0, 0, s * 90), inset=0.006, round=0.006, detail=False)
-    plate('Jaw guard', mx([(-0.11, 0.09), (0.1, 0.07), (0.12, -0.02), (0.02, -0.09), (-0.1, -0.03)], s), 0.03, A, helm, (s * 0.155, -0.05, 0.17), (0, s * -6, s * 76), inset=0.01, round=0.012, detail=False)
-plate('Crown blade', [(0.0, 0.37), (0.045, 0.44), (0.0, 0.64), (-0.045, 0.44)], 0.036, T, helm, (0, -0.205, 0.0), (-7, 0, 0), inset=0.01, round=0.006, detail=False)
-ridge = [(-0.17, 0.5), (-0.1, 0.585), (0.04, 0.625), (0.17, 0.6), (0.27, 0.5), (0.3, 0.36), (0.24, 0.36), (0.2, 0.5), (0.12, 0.56), (0.02, 0.575), (-0.1, 0.53)]
-plate('Skull ridge', ridge, 0.05, A2, helm, (-0.025, 0.03, 0.0), (0, 0, 90), inset=0.014, round=0.012, detail=False)
-plate('Crown light', [(0.0, 0.405), (0.013, 0.45), (0.0, 0.53), (-0.013, 0.45)], 0.041, G, helm, (0, -0.205, 0.0), (-7, 0, 0), round=0, detail=False)
+FACE = arg('--face', os.environ.get('SENTINEL_FACE', 'knight'))
 
+
+def face_knight():
+    """PR #6 face: layered knight plates (retired, kept to compare)."""
+    fplate('Face core', [(-0.132, 0.345), (0.132, 0.345), (0.132, 0.2), (0.092, 0.09), (0.04, 0.038), (-0.04, 0.038), (-0.092, 0.09), (-0.132, 0.2)], 0.03, F, -0.148, inset=0.008)
+    fplate('Forehead plate', [(-0.03, 0.352), (0.03, 0.352), (0.022, 0.302), (0.0, 0.286), (-0.022, 0.302)], 0.056, A2, -0.186, inset=0.012)
+    fplate('Nose bridge', [(-0.013, 0.294), (0.013, 0.294), (0.021, 0.216), (0.012, 0.198), (-0.012, 0.198), (-0.021, 0.216)], 0.058, A2, -0.19, inset=0.012)
+    for s in (1, -1):
+        fplate('Brow ridge', mx([(0.012, 0.302), (0.036, 0.336), (0.132, 0.346), (0.138, 0.314), (0.062, 0.296), (0.02, 0.284)], s), 0.064, A, -0.186, tilt=-8, inset=0.014)
+        fplate('Brow crest', mx([(0.04, 0.352), (0.132, 0.362), (0.152, 0.402), (0.052, 0.378)], s), 0.044, A2, -0.182, tilt=-10, inset=0.01)
+        # the lids close the round lens down to a narrow, level stare
+        fplate('Eyelid', mx([(0.026, 0.292), (0.114, 0.304), (0.116, 0.281), (0.03, 0.2685)], s), 0.04, A, -0.184, inset=0.008)
+        fplate('Eye rim', mx([(0.03, 0.247), (0.116, 0.255), (0.12, 0.228), (0.034, 0.218)], s), 0.038, A2, -0.18, inset=0.008)
+        fplate('Upper lip', mx([(0.002, 0.192), (0.03, 0.196), (0.064, 0.176), (0.06, 0.15), (0.002, 0.157)], s), 0.048, A2, -0.19, tilt=2, inset=0.012)
+        fplate('Lower lip', mx([(0.002, 0.152), (0.05, 0.145), (0.04, 0.12), (0.002, 0.117)], s), 0.042, A, -0.188, tilt=5, inset=0.01)
+        fplate('Nose guard', mx([(0.02, 0.252), (0.036, 0.236), (0.04, 0.204), (0.024, 0.2)], s), 0.04, A, -0.19, inset=0.008)
+        fplate('Cheek plate 1', mx([(0.044, 0.214), (0.12, 0.226), (0.126, 0.19), (0.052, 0.178)], s), 0.042, A2, -0.178, inset=0.01)
+        fplate('Cheek plate 2', mx([(0.064, 0.176), (0.128, 0.188), (0.12, 0.146), (0.074, 0.132)], s), 0.038, A, -0.176, inset=0.01)
+        fplate('Cheek plate 3', mx([(0.076, 0.13), (0.119, 0.142), (0.102, 0.096), (0.072, 0.082)], s), 0.034, A2, -0.174, inset=0.008)
+        fplate('Chin half', mx([(0.004, 0.112), (0.046, 0.112), (0.052, 0.076), (0.03, 0.044), (0.004, 0.04)], s), 0.052, A, -0.186, tilt=5, inset=0.012)
+        fplate('Jaw line', mx([(0.05, 0.11), (0.072, 0.126), (0.1, 0.092), (0.062, 0.05), (0.036, 0.042)], s), 0.032, A2, -0.172, tilt=4, inset=0.008)
+        # the eye: a lit lens in a dark housing with a bronze bezel
+        ex, ez = s * 0.068, 0.262
+        ey = -0.17 + wrap(ex)
+        cyl('Eye housing', 0.034, 0.03, F, helm, (ex, ey, ez), 'y', seg=28, bevel=0.004)
+        torus('Eye bezel', 0.027, 0.0055, T, helm, (ex, ey - 0.016, ez), 'y', seg=28, tseg=8)
+        sphere('Eye light', 0.021, G, helm, (ex, ey - 0.004, ez))
+        plate('Skull plate', mx([(-0.11, 0.41), (0.1, 0.47), (0.2, 0.37), (0.17, 0.2), (-0.07, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.02)
+        # crown: three blades rising from the brow, the outer two swept outward
+        plate('Crown blade', mx([(0.04, 0.385), (0.1, 0.4), (0.19, 0.56), (0.085, 0.455)], s), 0.03, T, helm, (0, -0.2, 0.0), (-7, 0, 0), inset=0.008, round=0.006, detail=False)
+        # temple fins: three stacked blades swept back like his wings
+        cyl('Ear drum', 0.07, 0.05, F, helm, (s * 0.18, 0.04, 0.29), 'x', seg=32)
+        cyl('Ear cap', 0.042, 0.07, T, helm, (s * 0.185, 0.04, 0.29), 'x', seg=24)
+        for k in range(3):
+            ln = 0.4 - k * 0.08
+            fin = [(0.0, 0.03), (0.06, 0.055), (ln, 0.11 - k * 0.02), (ln * 0.55, 0.02), (0.05, -0.03)]
+            plate('Temple fin %d' % (k + 1), mx(fin, s), 0.018, A2 if k % 2 else A, helm, (s * (0.2 + k * 0.012), 0.03, 0.31 - k * 0.062), (0, 0, s * 90), inset=0.006, round=0.006, detail=False)
+        plate('Jaw guard', mx([(-0.11, 0.09), (0.1, 0.07), (0.12, -0.02), (0.02, -0.09), (-0.1, -0.03)], s), 0.03, A, helm, (s * 0.155, -0.05, 0.17), (0, s * -6, s * 76), inset=0.01, round=0.012, detail=False)
+    plate('Crown blade', [(0.0, 0.37), (0.045, 0.44), (0.0, 0.64), (-0.045, 0.44)], 0.036, T, helm, (0, -0.205, 0.0), (-7, 0, 0), inset=0.01, round=0.006, detail=False)
+    ridge = [(-0.17, 0.5), (-0.1, 0.585), (0.04, 0.625), (0.17, 0.6), (0.27, 0.5), (0.3, 0.36), (0.24, 0.36), (0.2, 0.5), (0.12, 0.56), (0.02, 0.575), (-0.1, 0.53)]
+    plate('Skull ridge', ridge, 0.05, A2, helm, (-0.025, 0.03, 0.0), (0, 0, 90), inset=0.014, round=0.012, detail=False)
+    plate('Crown light', [(0.0, 0.405), (0.013, 0.45), (0.0, 0.53), (-0.013, 0.45)], 0.041, G, helm, (0, -0.205, 0.0), (-7, 0, 0), round=0, detail=False)
+
+
+def arc(name, rad, tube, a0, a1, mat, parent, loc=(0, 0, 0), axis='y', rot=(0, 0, 0), seg=40, tseg=10):
+    """Part of a torus, from angle a0 to a1 (degrees, 0 = +X, 90 = up) with closed ends."""
+    bm = bmesh.new()
+    rings = []
+    for i in range(seg + 1):
+        a = R(a0 + (a1 - a0) * i / seg)
+        ring = []
+        for j in range(tseg):
+            b = 2 * math.pi * j / tseg
+            rr = rad + tube * math.cos(b)
+            ring.append(bm.verts.new(AXIS[axis] @ Vector((rr * math.cos(a), rr * math.sin(a), tube * math.sin(b)))))
+        rings.append(ring)
+    for i in range(seg):
+        for j in range(tseg):
+            bm.faces.new((rings[i][j], rings[i + 1][j], rings[i + 1][(j + 1) % tseg], rings[i][(j + 1) % tseg]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+    return finish(name, bm, mat, parent, loc, rot, bevel=0)
+
+
+def face_halo():
+    """Calm and clean: one smooth face shell, two big round lenses with nothing over them, a single
+    light line for a mouth, the Kyvern mark inlaid flat on the forehead, round ear discs and a
+    bronze halo arc behind the head."""
+    fplate('Face shell', [(-0.128, 0.352), (0.128, 0.352), (0.14, 0.24), (0.118, 0.12), (0.07, 0.056), (-0.07, 0.056), (-0.118, 0.12), (-0.14, 0.24)], 0.036, A2, -0.162, round=0.045, inset=0.012)
+    fplate('Brow line', [(-0.112, 0.312), (0.112, 0.312), (0.112, 0.304), (-0.112, 0.304)], 0.04, A, -0.162, round=0.003, inset=0.003)
+    # the Kyvern mark: three small blades laid flat into the forehead, not standing up
+    fplate('Mark blade', [(0.0, 0.318), (0.012, 0.332), (0.0, 0.35), (-0.012, 0.332)], 0.042, T, -0.162, round=0.002, inset=0.003)
+    fplate('Mark light', [(0.0, 0.325), (0.005, 0.333), (0.0, 0.343), (-0.005, 0.333)], 0.044, G, -0.162, round=0, inset=0.002)
+    fplate('Mouth slot', [(-0.034, 0.134), (0.034, 0.134), (0.03, 0.118), (-0.03, 0.118)], 0.04, F, -0.162, round=0.006, inset=0.004)
+    fplate('Mouth light', [(-0.026, 0.128), (0.026, 0.128), (0.026, 0.124), (-0.026, 0.124)], 0.042, G, -0.162, round=0.002, inset=0.002)
+    for s in (1, -1):
+        fplate('Cheek pad', mx([(0.084, 0.2), (0.134, 0.214), (0.122, 0.13), (0.09, 0.112)], s), 0.044, A, -0.162, round=0.016, inset=0.01)
+        ex, ez = s * 0.064, 0.248
+        ey = -0.2 + wrap(ex)
+        cyl('Eye socket', 0.036, 0.012, F, helm, (ex, ey, ez), 'y', seg=40, bevel=0.003)
+        torus('Eye bezel', 0.036, 0.005, T, helm, (ex, ey - 0.006, ez), 'y', seg=40, tseg=8)
+        sphere('Eye light', 0.025, G, helm, (ex, ey + 0.008, ez))
+        plate('Skull plate', mx([(-0.11, 0.41), (0.1, 0.47), (0.2, 0.37), (0.17, 0.2), (-0.07, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.03)
+        cyl('Ear disc', 0.078, 0.05, A, helm, (s * 0.178, 0.03, 0.27), 'x', seg=40, bevel=0.01)
+        torus('Ear ring', 0.06, 0.007, T, helm, (s * 0.205, 0.03, 0.27), 'x', seg=40, tseg=8)
+        cyl('Ear light', 0.022, 0.012, G, helm, (s * 0.205, 0.03, 0.27), 'x', seg=24, bevel=0)
+        box('Halo strut', (0.06, 0.03, 0.03), F, helm, (s * 0.235, 0.09, 0.27), bevel=0.006)
+    # halo: an arc over and around the head, standing behind it
+    arc('Halo', 0.265, 0.011, -18, 198, T, helm, (0, 0.1, 0.27), 'y')
+    arc('Halo light', 0.265, 0.004, 20, 160, G, helm, (0, 0.088, 0.27), 'y')
+
+
+def face_prism():
+    """Geometric: a hexagonal face with a light seam down the middle, hexagonal lenses, angled
+    cheek facets, a hex badge on the forehead and hex ear plates."""
+    fplate('Face shell', [(-0.07, 0.362), (0.07, 0.362), (0.142, 0.27), (0.13, 0.15), (0.062, 0.058), (-0.062, 0.058), (-0.13, 0.15), (-0.142, 0.27)], 0.034, A, -0.162, round=0.008, inset=0.01)
+    fplate('Centre seam', [(-0.004, 0.352), (0.004, 0.352), (0.004, 0.066), (-0.004, 0.066)], 0.04, G, -0.162, round=0, inset=0.002)
+    hexa = [(0.03 * math.cos(R(a)), 0.33 + 0.03 * math.sin(R(a))) for a in range(90, 450, 60)]
+    fplate('Forehead badge', hexa, 0.044, T, -0.162, round=0.003, inset=0.004)
+    fplate('Badge light', [(x * 0.5, 0.33 + (z - 0.33) * 0.5) for x, z in hexa], 0.047, G, -0.162, round=0, inset=0.002)
+    fplate('Mouth bar', [(-0.05, 0.128), (0.05, 0.128), (0.04, 0.112), (-0.04, 0.112)], 0.042, A2, -0.162, round=0.003, inset=0.005)
+    for s in (1, -1):
+        fplate('Brow facet', mx([(0.012, 0.3), (0.13, 0.31), (0.138, 0.29), (0.02, 0.288)], s), 0.04, A2, -0.162, round=0.002, inset=0.004)
+        fplate('Cheek facet', mx([(0.036, 0.205), (0.132, 0.2), (0.122, 0.15), (0.066, 0.095)], s), 0.044, A2, -0.162, round=0.004, inset=0.008)
+        fplate('Jaw facet', mx([(0.012, 0.1), (0.058, 0.098), (0.096, 0.13), (0.06, 0.07), (0.012, 0.066)], s), 0.04, A2, -0.162, round=0.004, inset=0.006)
+        ex, ez = s * 0.07, 0.25
+        ey = -0.196 + wrap(ex)
+        cyl('Eye housing', 0.04, 0.014, T, helm, (ex, ey, ez), 'y', rot=(0, 30, 0), seg=6, bevel=0.003)
+        cyl('Eye light', 0.03, 0.02, G, helm, (ex, ey - 0.002, ez), 'y', rot=(0, 30, 0), seg=6, bevel=0.002)
+        cyl('Ear plate', 0.082, 0.05, A2, helm, (s * 0.178, 0.03, 0.27), 'x', rot=(30, 0, 0), seg=6, bevel=0.008)
+        cyl('Ear hex', 0.05, 0.02, T, helm, (s * 0.205, 0.03, 0.27), 'x', rot=(30, 0, 0), seg=6, bevel=0.004)
+        cyl('Ear light', 0.024, 0.026, G, helm, (s * 0.207, 0.03, 0.27), 'x', rot=(30, 0, 0), seg=6, bevel=0)
+        plate('Skull facet', mx([(-0.1, 0.38), (0.08, 0.44), (0.16, 0.36), (0.12, 0.25), (-0.06, 0.25)], s), 0.02, A2, helm, (s * 0.16, 0.03, 0.0), (0, 0, s * 90), inset=0.006, round=0.006)
+
+
+def face_aperture():
+    """Optics: a two-piece face (smooth upper mask, rounded jaw) split by one light line, camera-
+    aperture eyes with an iris ring, soft bronze brows that give him expression, and round
+    wheel ears with vents. A light seam runs flat over the top of the head."""
+    fplate('Upper face', [(-0.132, 0.35), (0.132, 0.35), (0.14, 0.24), (0.12, 0.152), (-0.12, 0.152), (-0.14, 0.24)], 0.034, A2, -0.162, round=0.03, inset=0.012)
+    fplate('Mouth line', [(-0.1, 0.15), (0.1, 0.15), (0.096, 0.14), (-0.096, 0.14)], 0.04, G, -0.162, round=0.003, inset=0.002)
+    fplate('Jaw', [(-0.112, 0.138), (0.112, 0.138), (0.092, 0.085), (0.05, 0.055), (-0.05, 0.055), (-0.092, 0.085)], 0.036, A, -0.162, tilt=1, round=0.03, inset=0.012)
+    fplate('Chin light', [(-0.014, 0.072), (0.014, 0.072), (0.014, 0.066), (-0.014, 0.066)], 0.038, G, -0.162, tilt=1, round=0.002, inset=0.002)
+    seam(helm, [(0, -0.2, 0.352), (0, -0.175, 0.47), (0, -0.07, 0.565), (0, 0.08, 0.588), (0, 0.22, 0.53)], width=0.012, depth=0.01, mat=G)
+    for s in (1, -1):
+        ex, ez = s * 0.066, 0.246
+        ey = -0.198 + wrap(ex)
+        cyl('Eye socket', 0.04, 0.012, F, helm, (ex, ey, ez), 'y', seg=40, bevel=0.003)
+        torus('Eye bezel', 0.039, 0.0055, T, helm, (ex, ey - 0.006, ez), 'y', seg=40, tseg=8)
+        torus('Eye iris', 0.022, 0.004, G, helm, (ex, ey - 0.004, ez), 'y', seg=32, tseg=8)
+        for k in range(6):  # aperture blades closing toward the iris
+            a = R(k * 60 + 15)
+            cyl('Aperture blade', 0.012, 0.006, F, helm, (ex + 0.03 * math.cos(a), ey - 0.003, ez + 0.03 * math.sin(a)), 'y', seg=3, rot=(0, -k * 60, 0), bevel=0)
+        sphere('Eye light', 0.009, G, helm, (ex, ey - 0.002, ez))
+        # brow: a soft bronze arc over each eye, lifted at the outer end
+        arc('Brow', 0.064, 0.008, 30 if s > 0 else 30, 150 if s > 0 else 150, T, helm, (ex, ey - 0.012, ez + 0.002), 'y', rot=(0, s * 12, 0))
+        cyl('Ear wheel', 0.085, 0.05, F, helm, (s * 0.178, 0.03, 0.27), 'x', seg=48, bevel=0.01)
+        torus('Ear tyre', 0.075, 0.011, A2, helm, (s * 0.2, 0.03, 0.27), 'x', seg=48, tseg=10)
+        cyl('Ear hub', 0.034, 0.03, T, helm, (s * 0.205, 0.03, 0.27), 'x', seg=32, bevel=0.004)
+        cyl('Ear light', 0.014, 0.034, G, helm, (s * 0.206, 0.03, 0.27), 'x', seg=24, bevel=0)
+        plate('Skull plate', mx([(-0.1, 0.4), (0.08, 0.45), (0.17, 0.38), (0.15, 0.2), (-0.06, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.03)
+
+
+def face_vanguard():
+    """Hero: a calm humanoid face in smooth single pieces. Open almond eyes (no lids, no heavy
+    brow), a soft nose ridge, full rounded cheeks, a sculpted closed mouth and a rounded chin.
+    The Kyvern mark sits small on the forehead; the ears are rounded guards with a light slit."""
+    fplate('Face core', [(-0.13, 0.345), (0.13, 0.345), (0.136, 0.2), (0.1, 0.09), (0.05, 0.05), (-0.05, 0.05), (-0.1, 0.09), (-0.136, 0.2)], 0.03, F, -0.162, round=0.03, inset=0.008)
+    fplate('Mark blade', [(0.0, 0.3), (0.011, 0.316), (0.0, 0.338), (-0.011, 0.316)], 0.05, T, -0.162, round=0.002, inset=0.003)
+    fplate('Mark light', [(0.0, 0.307), (0.0045, 0.317), (0.0, 0.33), (-0.0045, 0.317)], 0.052, G, -0.162, round=0, inset=0.002)
+    fplate('Nose', [(-0.012, 0.288), (0.012, 0.288), (0.02, 0.2), (0.011, 0.186), (-0.011, 0.186), (-0.02, 0.2)], 0.054, A2, -0.162, round=0.01, inset=0.01)
+    fplate('Mouth', [(-0.044, 0.152), (0.044, 0.152), (0.054, 0.137), (0.038, 0.12), (-0.038, 0.12), (-0.054, 0.137)], 0.046, A2, -0.162, tilt=2, round=0.012, inset=0.01)
+    fplate('Mouth line', [(-0.046, 0.138), (0.046, 0.138), (0.044, 0.134), (-0.044, 0.134)], 0.05, F, -0.162, tilt=2, round=0.002, inset=0.002)
+    fplate('Chin', [(-0.044, 0.112), (0.044, 0.112), (0.042, 0.076), (0.024, 0.058), (-0.024, 0.058), (-0.042, 0.076)], 0.048, A2, -0.162, tilt=4, round=0.016, inset=0.012)
+    for s in (1, -1):
+        eye = mx([(0.03, 0.254), (0.05, 0.272), (0.094, 0.274), (0.112, 0.26), (0.096, 0.238), (0.046, 0.236)], s)
+        ec = s * 0.072  # flat eye pieces, turned to follow the face
+        loc = (ec, -0.162 + wrap(ec) + 0.004, 0.0)
+        ang = math.degrees(math.asin(ec / FACE_R))
+        flat = [(x - ec, z) for x, z in eye]
+        e1 = plate('Eye socket', offset(flat, -0.007), 0.036, F, helm, loc, (-3, 0, ang), inset=0.003, round=0.004, detail=False)
+        e2 = plate('Eye light', flat, 0.042, G, helm, loc, (-3, 0, ang), inset=0.003, round=0.004, detail=False)
+        fplate('Cheek', mx([(0.03, 0.226), (0.13, 0.228), (0.128, 0.17), (0.092, 0.1), (0.056, 0.13), (0.034, 0.186)], s), 0.044, A2, -0.162, round=0.03, inset=0.012)
+        fplate('Jaw', mx([(0.06, 0.12), (0.1, 0.1), (0.07, 0.06), (0.046, 0.07), (0.05, 0.11)], s), 0.04, A, -0.162, tilt=3, round=0.012, inset=0.008)
+        plate('Skull plate', mx([(-0.11, 0.41), (0.1, 0.47), (0.2, 0.37), (0.17, 0.2), (-0.07, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.03)
+        plate('Ear guard', mx([(-0.09, 0.36), (0.07, 0.36), (0.09, 0.3), (0.07, 0.18), (-0.06, 0.18), (-0.09, 0.24)], s), 0.04, A2, helm, (s * 0.165, 0.03, 0.0), (0, 0, s * 90), inset=0.01, round=0.03, detail=False)
+        plate('Ear rim', mx([(-0.07, 0.34), (0.05, 0.34), (0.065, 0.3), (0.05, 0.2), (-0.05, 0.2), (-0.07, 0.24)], s), 0.05, T, helm, (s * 0.165, 0.03, 0.0), (0, 0, s * 90), inset=0.006, round=0.024, detail=False)
+        plate('Ear core', mx([(-0.05, 0.325), (0.035, 0.325), (0.045, 0.29), (0.035, 0.215), (-0.035, 0.215), (-0.05, 0.25)], s), 0.056, A, helm, (s * 0.165, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.02, detail=False)
+        plate('Ear light', mx([(-0.006, 0.3), (0.006, 0.3), (0.006, 0.24), (-0.006, 0.24)], s), 0.06, G, helm, (s * 0.165, 0.03, 0.0), (0, 0, s * 90), round=0.003, detail=False)
+
+
+{'knight': face_knight, 'vanguard': face_vanguard, 'halo': face_halo, 'prism': face_prism, 'aperture': face_aperture}[FACE]()
 
 # ---- prow: the starship's nose ---------------------------------------------------------------
 # Folded away inside the chest while he stands; it comes out when he turns into the starship and
@@ -1107,6 +1241,9 @@ VIEWS = {
     'hero': ((0, -11.5, 0.95), (0, 0, 2.33), 72),
     'three': ((6.5, -11.5, 2.3), (0, 0, 2.3), 85),
     'bust': ((1.6, -6.5, 3.0), (0, 0, 3.45), 85),
+    'face': ((0, -2.0, 4.68), (0, 0, 4.6), 85),
+    'face34': ((1.25, -1.6, 4.76), (0, 0, 4.6), 85),
+    'eyes': ((0, -1.2, 4.66), (0, 0, 4.62), 135),
 }
 loc, tgt, lens = VIEWS[CAM]
 cam.location = loc
@@ -1121,6 +1258,8 @@ scene.camera = cam
 scene.render.engine = 'CYCLES'
 scene.render.resolution_x = 1216
 scene.render.resolution_y = 1600
+if CAM.startswith('face') or CAM == 'eyes':
+    scene.render.resolution_x = scene.render.resolution_y = 1100
 scene.render.resolution_percentage = SCALE
 scene.render.image_settings.file_format = 'PNG'
 cy = scene.cycles
