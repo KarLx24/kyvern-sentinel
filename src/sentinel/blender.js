@@ -21,7 +21,7 @@ const CENTRE = [
   { id: 'chest', node: 'chest', parent: 'abdomen', label: 'Chest', section: 'torso', explode: [0, 0.3, 0], note: 'Rib cage, pectoral plates and the back pack.' },
   { id: 'core', node: 'core', parent: 'chest', label: 'Core', section: 'core', explode: [0, 0, 0.7], note: 'Reactor. Its light changes with what Kyvern is doing.' },
   { id: 'prow', node: 'prow', parent: 'chest', label: 'Prow', section: 'torso', explode: [0, 0, 0.6], stowed: true, note: 'Starship nose: hull, canopy, canards and chines. Folded inside the chest until he transforms.' },
-  { id: 'helm', node: 'helm', parent: 'chest', label: 'Helm', section: 'helm', explode: [0, 0.45, 0], note: 'Head. Lens eyes under a layered brow, a closed mouth of lip plates, a three-blade crown and swept temple fins.' },
+  { id: 'helm', node: 'helm', parent: 'chest', label: 'Helm', section: 'helm', explode: [0, 0.45, 0], note: 'Head. Two open lens eyes, a light-line mouth, the Kyvern mark on the forehead, round ear discs and a bronze halo.' },
 ];
 const SIDE = [
   { id: 'shoulder', parent: 'chest', label: 'Shoulder', section: 'shoulders', explode: [0.5, 0.12, 0], note: 'Ball joint that carries the arm.' },
