@@ -62,6 +62,8 @@ const app = {
 let wingVel = 0; // how fast the wings are moving, so they ease in and out and can turn round mid-way
 let homing = false; // true while he flies himself back to the pad
 let cine = null; // the camera move while he transforms
+let wasBursting = false; // was a full transformation playing last frame
+let camFree = false; // the user took the camera in the vehicle form: no chase view or camera move until the next form change
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
 
 // ---- HUD -------------------------------------------------------------------------------
@@ -119,6 +121,7 @@ const api = {
   setForm(id) {
     if (!FORMS[id]) return;
     if (forms.set(id)) {
+      camFree = false;
       rig.closeAll();
       setOpen('overview', null);
       behaviour.surge = 1;
@@ -287,7 +290,17 @@ canvas.addEventListener('pointermove', (e) => {
   canvas.style.cursor = hit ? 'pointer' : 'grab';
 });
 canvas.addEventListener('pointerleave', () => (hovered = null));
-canvas.addEventListener('dblclick', () => stage.home());
+canvas.addEventListener('dblclick', () => {
+  // in the vehicle form a double-click hands the camera back to the chase view
+  if (forms.current === 'vehicle' && camFree) camFree = false;
+  else stage.home();
+});
+// dragging or zooming while he transforms or flies frees the camera, so you can look round him
+const takeCamera = () => {
+  if (forms.current === 'vehicle' || forms.busy) camFree = true;
+};
+stage.controls.addEventListener('start', takeCamera);
+canvas.addEventListener('wheel', takeCamera, { passive: true });
 
 // ---- labels -----------------------------------------------------------------------------
 const tmp = new THREE.Vector3();
@@ -336,7 +349,7 @@ function labels(dt) {
     if (scr.visible && alpha > 0.05) out.push({ key, text, ax: scr.x, ay: scr.y, sub, alpha });
   };
   for (const p of rig.parts.values()) {
-    if (!p.pivot.visible) continue; // folded away in this form (the starship's nose and engine pods while he stands)
+    if (!p.pivot.visible) continue; // folded away in this form (the jet's nose and engine pods while he stands)
     // the pieces of a part are only named when that one part is open, never in a full teardown
     if (p === app.openPart && p.sub > 0.05) {
       for (const s of p.subs) push(`${p.id}/${s.name}`, s.name, anchor(s, [s.object], tmp), true, Math.min(1, p.sub * 1.4));
@@ -435,7 +448,7 @@ function tick(real) {
   const flying = forms.height > 0.5;
   const st = STATES[app.state];
 
-  // Starship form flies a patrol circuit on its own; leaving it, he flies back to the pad and lands
+  // The fighter jet flies a patrol circuit on its own; leaving it, he flies back to the pad and lands
   const cruise = forms.current === 'vehicle' && forms.params.fly > 0.85 ? 1 : 0;
   walker.auto.fwd = cruise * 0.8;
   walker.auto.turn = cruise * 0.42;
@@ -448,7 +461,7 @@ function tick(real) {
     if (Math.hypot(rig.root.position.x, rig.root.position.z) < 0.01 && Math.abs(turns - walker.heading) < 0.01 && !forms.busy) homing = false;
   }
   // chase view while he cruises: behind and above, so the ground and air rush past him
-  if (cruise && !stage.dragging && !walker.steering) stage.goal = { az: walker.heading + Math.PI - 0.62, el: 0.36 };
+  if (cruise && !camFree && !stage.dragging && !walker.steering) stage.goal = { az: walker.heading + Math.PI - 0.62, el: 0.36 };
   stage.padHold = flying;
   walker.update(dt, flying);
   behaviour.update(dt, st, flying ? 0.3 : 1);
@@ -456,16 +469,21 @@ function tick(real) {
   // each part that locks into place during a bursting change gives a seam flash and a spray of sparks
   for (const part of forms.locks) {
     behaviour.surge = Math.max(behaviour.surge, 0.6);
-    effects.spark(lockBox.setFromObject(part.body).getCenter(lockAt));
+    effects.lock(lockBox.setFromObject(part.body).getCenter(lockAt));
   }
   forms.locks.length = 0;
+  // a shockwave when a full transformation starts and when the last part locks in
+  const bursting = forms.busy && (FORMS[forms.current].burst != null || FORMS[forms.from].burst != null);
+  if (bursting && !wasBursting) effects.boom(model.reactor.getWorldPosition(lockAt), 1);
+  if (!forms.busy && wasBursting) effects.boom(model.reactor.getWorldPosition(lockAt), 1.3);
+  wasBursting = bursting;
   // a slow camera move round him while he transforms, a little closer in, so every step is seen
-  if (forms.busy && cine && !stage.dragging) {
+  if (forms.busy && cine && !camFree && !stage.dragging) {
     const k = forms.t * forms.t * (3 - 2 * forms.t);
     stage.goal = { az: cine.az + cine.turn * k, el: cine.el + (cine.el2 - cine.el) * k };
     stage.setZoom(cine.zoom);
-  } else if (cine && !forms.busy) {
-    stage.setZoom(1);
+  } else if (cine && (!forms.busy || camFree)) {
+    if (!camFree) stage.setZoom(1);
     cine = null;
   }
   if (walker.bank.pitch || walker.bank.roll) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll)));
@@ -473,7 +491,7 @@ function tick(real) {
 
   // the model's own moving pieces
   const p = forms.params;
-  // wings: the starship always needs them out; otherwise they follow the Wings switch and the state
+  // wings: the jet always needs them out; otherwise they follow the Wings switch and the state
   const wingGoal = forms.current === 'vehicle' || (app.wings && st.wings !== false) ? 1 : 0;
   // a critically damped spring: no top-speed clamp and no snap, so the fold starts and lands softly
   const wingRate = 2.6;
@@ -523,6 +541,7 @@ function tick(real) {
     else if (Math.abs(wingVel) > 0.03) caption = ['Wings', wingGoal ? 'Arm swinging up, blades fanning out' : 'Blades stacking, arm stowing behind his back'];
     else if (walker.steering) caption = [flying ? 'Flying' : 'Walking', 'Under your control'];
     else if (homing && flying) caption = ['Returning', 'Flying back to the pad'];
+    else if (cruise && camFree) caption = [`${FORMS[forms.current].label} form`, 'Free camera: drag to look round him · double-click for the chase view'];
     else caption = [`${FORMS[forms.current].label} form`, flying ? FORMS[forms.current].caption : `${FORMS[forms.current].caption} · ${st.label}: ${st.note.toLowerCase()}`];
   }
   hud.setCaption(caption[0], caption[1]);
@@ -531,7 +550,14 @@ function tick(real) {
   else hud.setHover(null);
   telemetry(real);
 
-  stage.render(real);
+  // camera shake from the transformation hits: nudge the camera for this frame only
+  const sh = effects.shake();
+  if (sh > 0.001) {
+    tmp.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+    stage.camera.position.add(tmp);
+    stage.render(real);
+    stage.camera.position.sub(tmp);
+  } else stage.render(real);
 }
 
 hud.setForm(forms.current);

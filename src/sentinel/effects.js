@@ -179,10 +179,156 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
     }
   };
 
+
+  // ---- transformation effects -------------------------------------------------------------
+  // While he changes form: arcs of energy jump between his parts, every part that locks in gives a
+  // flash of light and a ring of force, and the start and end of the change send a shockwave
+  // along the ground. The page also shakes the camera a little on each hit (see `shake`).
+  const ARCS = 10;
+  const ARC_SEGS = 9;
+  // each bolt is a ribbon of quads turned to face the camera, so it reads as a thick, bright line
+  const arcPos = new Float32Array(ARCS * ARC_SEGS * 6 * 3);
+  const arcGeo = new THREE.BufferGeometry();
+  arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3));
+  const arcMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
+  const arcs = new THREE.Mesh(arcGeo, arcMat);
+  arcs.frustumCulled = false;
+  arcs.visible = false;
+  stage.scene.add(arcs);
+  let arcClock = 0;
+  const partList = [...rig.parts.values()];
+  const pa = new THREE.Vector3();
+  const pb = new THREE.Vector3();
+  const pts = Array.from({ length: ARC_SEGS + 1 }, () => new THREE.Vector3());
+  const seg = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const view = new THREE.Vector3();
+  const centreOf = (part, out) => (box.setFromObject(part.body).isEmpty() ? part.pivot.getWorldPosition(out) : box.getCenter(out));
+  const drawArcs = (power) => {
+    const live = partList.filter((p) => p.pivot.visible);
+    let n = 0;
+    for (let a = 0; a < ARCS; a++) {
+      const base = a * ARC_SEGS * 18;
+      if (Math.random() > power || live.length < 2) {
+        arcPos.fill(0, base, base + ARC_SEGS * 18);
+        continue;
+      }
+      const p = live[(Math.random() * live.length) | 0];
+      const q = p.parent && rig.get(p.parent)?.pivot.visible ? rig.get(p.parent) : live[(Math.random() * live.length) | 0];
+      centreOf(p, pa);
+      centreOf(q, pb);
+      const len = pa.distanceTo(pb);
+      // a jagged bolt: each joint pushed sideways, more in the middle than at the ends
+      for (let s = 0; s <= ARC_SEGS; s++) {
+        const k = s / ARC_SEGS;
+        const bend = Math.sin(Math.PI * k) * len * 0.22;
+        pts[s].lerpVectors(pa, pb, k).add(seg.set((Math.random() - 0.5) * bend, (Math.random() - 0.5) * bend, (Math.random() - 0.5) * bend));
+      }
+      const w = 0.012 + Math.random() * 0.014;
+      for (let s = 0; s < ARC_SEGS; s++) {
+        const p0 = pts[s];
+        const p1 = pts[s + 1];
+        seg.subVectors(p1, p0);
+        view.subVectors(stage.camera.position, p0);
+        side.crossVectors(seg, view).normalize().multiplyScalar(w);
+        const i = base + s * 18;
+        arcPos.set([p0.x - side.x, p0.y - side.y, p0.z - side.z, p0.x + side.x, p0.y + side.y, p0.z + side.z, p1.x + side.x, p1.y + side.y, p1.z + side.z], i);
+        arcPos.set([p0.x - side.x, p0.y - side.y, p0.z - side.z, p1.x + side.x, p1.y + side.y, p1.z + side.z, p1.x - side.x, p1.y - side.y, p1.z - side.z], i + 9);
+      }
+      n++;
+    }
+    arcGeo.attributes.position.needsUpdate = true;
+    return n;
+  };
+
+  // rings of force: a flat ring that races outward and fades
+  const RINGS = 8;
+  const ringGeo = new THREE.RingGeometry(0.94, 1, 64, 1);
+  const rings = [];
+  for (let i = 0; i < RINGS; i++) {
+    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    m.visible = false;
+    m.frustumCulled = false;
+    m.userData = { life: 0, max: 1, size: 1 };
+    stage.scene.add(m);
+    rings.push(m);
+  }
+  let nextRing = 0;
+  const ring = (at, size, seconds, flat) => {
+    const m = rings[nextRing];
+    nextRing = (nextRing + 1) % RINGS;
+    m.position.copy(at);
+    if (flat) m.rotation.set(-Math.PI / 2, 0, 0);
+    else m.quaternion.copy(stage.camera.quaternion); // faces the camera
+    m.userData = { life: seconds, max: seconds, size };
+    m.material.color.copy(paint.mats.glow.emissive).lerp(hot, 0.35);
+    m.visible = true;
+  };
+
+  // a flash of light at each lock, and a ground shockwave light at the start and end
+  const flash = new THREE.PointLight('#ffffff', 0, 6, 2);
+  stage.scene.add(flash);
+  let flashLevel = 0;
+  let shake = 0;
+  const ground = new THREE.Vector3();
+
+  const fx = {
+    // a part has just locked into place
+    lock(at) {
+      spark(at, 60);
+      ring(at, 0.42, 0.3, false);
+      flash.position.copy(at);
+      flash.color.copy(paint.mats.glow.emissive).lerp(hot, 0.5);
+      flashLevel = Math.max(flashLevel, 1);
+      shake = Math.max(shake, 0.05);
+    },
+    // the change starts (he cracks open) or ends (the last part is in)
+    boom(at, big = 1) {
+      ground.set(at.x, 0.06, at.z);
+      ring(ground, 6 * big, 0.9, true);
+      ring(ground, 3.5 * big, 0.6, true);
+      ring(at, 1.6 * big, 0.45, false);
+      spark(at, 120);
+      flash.position.copy(at);
+      flash.color.copy(paint.mats.glow.emissive).lerp(hot, 0.5);
+      flashLevel = Math.max(flashLevel, 2 * big);
+      shake = Math.max(shake, 0.12 * big);
+    },
+  };
+
   return {
     flames,
     spark,
+    ...fx,
+    shake: () => shake,
     update(dt, time) {
+      // transformation: arcs while parts are in the air, rings and flashes fading out
+      const changing = forms.busy && (forms.forms[forms.current].burst ?? forms.forms[forms.from].burst);
+      arcClock -= dt;
+      if (changing) {
+        if (arcClock <= 0) {
+          arcClock = 0.05 + Math.random() * 0.05;
+          const mid = Math.sin(Math.PI * forms.t);
+          arcs.visible = drawArcs(0.25 + 0.6 * mid) > 0;
+          arcMat.color.copy(paint.mats.glow.emissive).lerp(hot, 0.6).multiplyScalar(3);
+        }
+        arcMat.opacity = 0.6 + 0.4 * Math.random();
+      } else arcs.visible = false;
+      for (const m of rings) {
+        if (!m.visible) continue;
+        const u = m.userData;
+        u.life -= dt;
+        if (u.life <= 0) {
+          m.visible = false;
+          continue;
+        }
+        const k = 1 - u.life / u.max;
+        m.scale.setScalar(0.05 + u.size * (1 - Math.pow(1 - k, 3)));
+        m.material.opacity = Math.pow(1 - k, 2) * 0.7;
+      }
+      flashLevel = Math.max(0, flashLevel - dt * 6);
+      flash.intensity = flashLevel * 14;
+      shake = Math.max(0, shake - dt * 0.6);
       for (let i = 0; i < SPARKS; i++) {
         if (sparkLife[i] <= 0) {
           sparkCol[i * 3] = sparkCol[i * 3 + 1] = sparkCol[i * 3 + 2] = 0;
@@ -240,7 +386,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
         streaks.material.opacity = fly * 0.4;
         streaks.material.color.copy(glow).lerp(new THREE.Color('#ffffff'), 0.5);
       }
-      // the floor grid shows in the light-line form, and under the starship so the ground is seen passing
+      // the floor grid shows in the light-line form, and under the jet so the ground is seen passing
       const g = Math.max(forms.params.grid * 0.6, fly * 0.4);
       grid.visible = g > 0.01;
       grid.material.uniforms.uPower.value = g;
