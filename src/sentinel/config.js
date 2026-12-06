@@ -56,12 +56,14 @@ export const FORMS = {
     params: { fanTop: 34, fanBottom: -18, thrust: 0.3, wingBeat: 0.15, grid: 1, fly: 0 },
   },
   vehicle: {
-    label: 'Starship',
-    caption: 'Vehicle form: he comes apart and rebuilds himself as a starship',
-    // Every part lets go, flies to its place on the ship and locks in. The spine lies flat with the
-    // chest forward and the reactor on top; the prow comes out of the chest as the nose; the legs
-    // become the twin engines with the soles as exhausts; the forearms are the nose cannons; the
-    // shoulder armour sits over the engines as intakes; the wing fans sweep back as delta wings.
+    label: 'Fighter jet',
+    caption: 'Vehicle form: he comes apart and rebuilds himself as a fighter jet',
+    // Every part lets go, flies to its place on the jet and locks in. The spine lies flat with the
+    // chest forward and the reactor on top; the prow comes out of the chest as the nose and canopy;
+    // the legs close up side by side as the twin engines, with the soles as exhausts and the engine
+    // pods' fins as the twin tails; the shoulders and upper arms are the intakes beside the cockpit;
+    // the forearms hang under the wings as missiles; the wing fans sweep back flat as the wings.
+    // The shoulder armour folds away into the body.
     // `place` is where each part's middle goes (x out to the left, y up, z forward, from the hips).
     // It is slow on purpose (11 s) so every step reads: he rises and cracks open, then one group at
     // a time flies clear with its pieces opened up, swings to its new place and locks in with a flash.
@@ -71,17 +73,16 @@ export const FORMS = {
     place: {
       pelvis: { at: [0, 0, -0.55], turn: [['x', -90], ['y', 180]] },
       prow: { at: [0, 0.02, 1.25] },
-      thigh: { at: [0.4, -0.06, -1.0], turn: [['x', 90]] },
-      knee: { at: [0.4, -0.06, -1.86], turn: [['x', 90]] },
-      boot: { at: [0.4, 0.0, -2.45], turn: [['x', 90], ['z', 180]] },
-      shoulder: { at: [0.5, -0.06, 0.15], turn: [['x', -90]] },
-      upperarm: { at: [0.52, -0.08, 0.45], turn: [['x', -90]] },
-      forearm: { at: [0.5, -0.1, 0.95], turn: [['x', -90]] },
-      pauldron: { at: [0.42, 0.18, -0.5], turn: [['y', 180]] },
-      nacelle: { at: [0.4, 0.06, -1.45] },
-      wingdrive: { at: [0.75, 0.05, -0.55], turn: [['x', -90]] },
+      thigh: { at: [0.3, -0.06, -1.0], turn: [['x', 90]] },
+      knee: { at: [0.3, -0.06, -1.86], turn: [['x', 90]] },
+      boot: { at: [0.3, 0.0, -2.45], turn: [['x', 90], ['z', 180]] },
+      shoulder: { at: [0.46, -0.08, 0.25], turn: [['x', -90]] },
+      upperarm: { at: [0.48, -0.1, 0.55], turn: [['x', -90]] },
+      forearm: { at: [1.0, -0.2, -1.45], turn: [['x', -90]] },
+      nacelle: { at: [0.3, 0.06, -1.45] },
+      wingdrive: { at: [0.62, 0.0, -0.85], turn: [['x', -80]] },
     },
-    scale: { helm: 0, hand: 0, prow: 1, nacelle: 1 },
+    scale: { helm: 0, hand: 0, pauldron: 0, prow: 1, nacelle: 1 },
     // the order the parts fly in: the spine turns first, the legs and arms follow, the nose
     // comes out of the chest, and the wings sweep back last
     steps: [
@@ -94,7 +95,7 @@ export const FORMS = {
       [0.56, 0.76, ['prow']],
       [0.68, 0.94, ['wingdrive', 'blades']],
     ],
-    params: { fanTop: 30, fanBottom: 54, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
+    params: { fanTop: 34, fanBottom: 50, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
   },
 };
 
@@ -132,7 +133,7 @@ export const CHAPTERS = [
   { id: 'arms', section: 'arms', seconds: 7 },
   { id: 'legs', section: 'legs', seconds: 7 },
   { id: 'teardown', label: 'Teardown', lines: ['Every part apart', 'Turntable 330°'], seconds: 12, teardown: true, view: [0.5, 0.14] },
-  { id: 'launch', label: 'Launch', lines: ['Starship form', 'Flying the patrol circuit'], seconds: 14, form: 'vehicle', view: [1.0, 0.16] },
+  { id: 'launch', label: 'Launch', lines: ['Fighter jet form', 'Flying the patrol circuit'], seconds: 14, form: 'vehicle', view: [1.0, 0.16] },
 ];
 
 // The data plate: what he is. Shown along the top and in the machinery panel.
