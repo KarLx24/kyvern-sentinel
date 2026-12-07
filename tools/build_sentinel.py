@@ -742,13 +742,17 @@ def face_aperture():
         for k in range(6):  # aperture blades closing toward the iris
             a = R(k * 60 + 15)
             cyl('Aperture blade', 0.012, 0.006, F, helm, (ex + 0.03 * math.cos(a), ey - 0.003, ez + 0.03 * math.sin(a)), 'y', seg=3, rot=(0, -k * 60, 0), bevel=0)
-        sphere('Eye light', 0.009, G, helm, (ex, ey - 0.002, ez))
+        sphere('Eye light', 0.009, CORE, helm, (ex, ey - 0.002, ez))
+        # colour: a pair of slanted marks under each eye, in the paint line's marker colour
+        for k in range(2):
+            fplate('Cheek mark', mx([(0.084 + k * 0.016, 0.196), (0.094 + k * 0.016, 0.196), (0.086 + k * 0.016, 0.168), (0.076 + k * 0.016, 0.168)], s), 0.038, RD, -0.162, round=0.002, inset=0.002)
         # brow: a soft bronze arc over each eye, lifted at the outer end
         arc('Brow', 0.064, 0.008, 30 if s > 0 else 30, 150 if s > 0 else 150, T, helm, (ex, ey - 0.012, ez + 0.002), 'y', rot=(0, s * 12, 0))
         cyl('Ear wheel', 0.085, 0.05, F, helm, (s * 0.178, 0.03, 0.27), 'x', seg=48, bevel=0.01)
         torus('Ear tyre', 0.075, 0.011, A2, helm, (s * 0.2, 0.03, 0.27), 'x', seg=48, tseg=10)
         cyl('Ear hub', 0.034, 0.03, T, helm, (s * 0.205, 0.03, 0.27), 'x', seg=32, bevel=0.004)
         cyl('Ear light', 0.014, 0.034, G, helm, (s * 0.206, 0.03, 0.27), 'x', seg=24, bevel=0)
+        torus('Ear ring', 0.05, 0.006, RD, helm, (s * 0.204, 0.03, 0.27), 'x', seg=40, tseg=8)
         plate('Skull plate', mx([(-0.1, 0.4), (0.08, 0.45), (0.17, 0.38), (0.15, 0.2), (-0.06, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.03)
 
     # a bit more on the head: two crown plates either side of the light seam with bronze edges,
@@ -758,8 +762,10 @@ def face_aperture():
         shell('Crown plate', 26, 64, s * 4, s * 34, 0.012, A2)
         shell('Crown edge', 24, 27, s * 4, s * 35, 0.016, T, nu=2)
         shell('Crown light', 34, 56, s * 28, s * 30.5, 0.016, G, nu=8, nv=2, bevel=0)
+        shell('Crown stripe', 30, 60, s * 8, s * 12, 0.015, RD, nu=8, nv=2)
+        shell('Crown tip', 60, 64, s * 4, s * 34, 0.015, T, nu=2)
         for k in range(3):
-            shell('Temple vent', 16 + k * 8, 20 + k * 8, s * 48, s * 66, 0.008, T if k == 0 else F, nu=2, nv=6)
+            shell('Temple vent', 16 + k * 8, 20 + k * 8, s * 48, s * 66, 0.008, (T, RD, F)[k], nu=2, nv=6)
     skull = bpy.data.objects['Skull']
     _, rp, rn, _ = skull.ray_cast(Vector((0, 0.04, 0.36)), Vector((0, 1, 0)))
     for nm, mk in (('Rear lens', lambda l: cyl(nm, 0.036, 0.016, F, helm, l, 'y', seg=40, bevel=0.003)),
