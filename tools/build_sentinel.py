@@ -652,7 +652,7 @@ helm = empty('helm', chest, (0, 0, 0.66))  # world z 3.81
 cyl('Neck', 0.1, 0.26, F, helm, (0, 0.02, 0.02))
 for z in (-0.04, 0.03, 0.1):
     torus('Neck ring', 0.105, 0.013, T if z == 0.03 else F, helm, (0, 0.02, z), 'z')
-loft('Skull', [dict(z=0.1, w=0.25, d=0.3, c=0.07, y=0.02), dict(z=0.24, w=0.33, d=0.38, c=0.1, y=0.02), dict(z=0.42, w=0.335, d=0.41, c=0.13, y=0.035), dict(z=0.53, w=0.25, d=0.34, c=0.11, y=0.06), dict(z=0.575, w=0.12, d=0.2, c=0.05, y=0.08)], A, helm, bevel=0.02, lines=())
+loft('Skull', [dict(z=0.1, w=0.25, d=0.3, c=0.07, y=0.02), dict(z=0.24, w=0.33, d=0.38, c=0.1, y=0.02), dict(z=0.42, w=0.335, d=0.41, c=0.13, y=0.035), dict(z=0.505, w=0.295, d=0.375, c=0.13, y=0.048), dict(z=0.56, w=0.215, d=0.295, c=0.1, y=0.06), dict(z=0.592, w=0.12, d=0.17, c=0.055, y=0.068), dict(z=0.604, w=0.035, d=0.05, c=0.016, y=0.072)], A, helm, bevel=0.02, lines=(), sub=8)
 # ---- face -------------------------------------------------------------------------------
 # The Aperture face (Kyvern's own): camera-aperture lens eyes under soft bronze brows, a smooth
 # upper mask and rounded jaw split by one light line, wheel ears, and a light seam over the head.
@@ -693,20 +693,35 @@ def arc(name, rad, tube, a0, a1, mat, parent, loc=(0, 0, 0), axis='y', rot=(0, 0
     return finish(name, bm, mat, parent, loc, rot, bevel=0)
 
 
-def dome(name, pts, depth, mat, el, az, sink=0.006, **kw):
-    """A plate laid on the skull dome. el = degrees up from straight ahead, az = degrees to his left."""
-    kw.setdefault('detail', False)
-    c = Vector((0, 0.045, 0.34))
+def skull_hit(el, az):
+    """Point and outward normal on the skull, looking out from inside the head (helm space)."""
     d = Vector((math.cos(R(el)) * math.sin(R(az)), -math.cos(R(el)) * math.cos(R(az)), math.sin(R(el))))
-    skull = bpy.data.objects['Skull']
-    hit, pos, n, _ = skull.ray_cast(c, d)  # the skull sits at the helm origin, so its space is the helm's
-    n = n.normalized()
-    ob = plate(name, pts, depth, mat, helm, inset=kw.pop('inset', 0.006), **kw)
-    q = Vector((0, -1, 0)).rotation_difference(n)
-    ob.rotation_mode = 'QUATERNION'
-    ob.rotation_quaternion = q
-    ob.location = pos + n * (-depth + sink)
-    return ob
+    _, pos, n, _ = bpy.data.objects['Skull'].ray_cast(Vector((0, 0.045, 0.34)), d)
+    return pos, n.normalized()
+
+
+def shell(name, el0, el1, az0, az1, thick, mat, lift=0.0, nu=10, nv=10, bevel=0.004):
+    """A curved armour panel that follows the dome: the patch of skull between two elevations and
+    two azimuths (degrees), raised `lift` off it and `thick` deep. No flat faces on top."""
+    bm = bmesh.new()
+    outer, inner = [], []
+    for i in range(nu + 1):
+        ro, ri = [], []
+        for j in range(nv + 1):
+            p, n = skull_hit(el0 + (el1 - el0) * i / nu, az0 + (az1 - az0) * j / nv)
+            ro.append(bm.verts.new(p + n * (lift + thick)))
+            ri.append(bm.verts.new(p + n * (lift - 0.003)))
+        outer.append(ro)
+        inner.append(ri)
+    for i in range(nu):
+        for j in range(nv):
+            bm.faces.new((outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j]))
+            bm.faces.new((inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1]))
+    edge = [(i, 0) for i in range(nu)] + [(nu, j) for j in range(nv)] + [(i, nv) for i in range(nu, 0, -1)] + [(0, j) for j in range(nv, 0, -1)]
+    for k in range(len(edge)):
+        a, b = edge[k], edge[(k + 1) % len(edge)]
+        bm.faces.new((outer[a[0]][a[1]], outer[b[0]][b[1]], inner[b[0]][b[1]], inner[a[0]][a[1]]))
+    return finish(name, bm, mat, helm, bevel=bevel)
 
 
 def face_aperture():
@@ -717,7 +732,7 @@ def face_aperture():
     fplate('Mouth line', [(-0.1, 0.15), (0.1, 0.15), (0.096, 0.14), (-0.096, 0.14)], 0.04, G, -0.162, round=0.003, inset=0.002)
     fplate('Jaw', [(-0.112, 0.138), (0.112, 0.138), (0.092, 0.085), (0.05, 0.055), (-0.05, 0.055), (-0.092, 0.085)], 0.036, A, -0.162, tilt=1, round=0.03, inset=0.012)
     fplate('Chin light', [(-0.014, 0.072), (0.014, 0.072), (0.014, 0.066), (-0.014, 0.066)], 0.038, G, -0.162, tilt=1, round=0.002, inset=0.002)
-    seam(helm, [(0, -0.2, 0.352), (0, -0.175, 0.47), (0, -0.07, 0.565), (0, 0.08, 0.588), (0, 0.22, 0.53)], width=0.012, depth=0.01, mat=G)
+    seam(helm, [(0, -0.2, 0.352)] + [tuple(p + n * 0.004) for p, n in (skull_hit(e, 0) for e in range(12, 176, 12))], width=0.012, depth=0.01, mat=G)
     for s in (1, -1):
         ex, ez = s * 0.066, 0.246
         ey = -0.198 + wrap(ex)
@@ -739,11 +754,12 @@ def face_aperture():
     # a bit more on the head: two crown plates either side of the light seam with bronze edges,
     # three vents at each temple, and a small aperture lens at the back of the head
     for s in (1, -1):
-        dome('Crown plate', mx([(0.014, -0.07), (0.112, -0.05), (0.1, 0.08), (0.014, 0.11)], s), 0.016, A2, 44, 0, round=0.014)
-        dome('Crown edge', mx([(0.014, -0.07), (0.112, -0.05), (0.111, -0.04), (0.014, -0.06)], s), 0.02, T, 44, 0, round=0.003, inset=0.003)
-        dome('Crown light', mx([(0.088, -0.01), (0.097, -0.01), (0.092, 0.05), (0.084, 0.05)], s), 0.02, G, 44, 0, round=0.002, inset=0.002)
+        # crown plates: curved shells that follow the dome either side of the light seam
+        shell('Crown plate', 26, 64, s * 4, s * 34, 0.012, A2)
+        shell('Crown edge', 24, 27, s * 4, s * 35, 0.016, T, nu=2)
+        shell('Crown light', 34, 56, s * 28, s * 30.5, 0.016, G, nu=8, nv=2, bevel=0)
         for k in range(3):
-            dome('Temple vent', [(-0.026, -0.005), (0.026, -0.005), (0.026, 0.005), (-0.026, 0.005)], 0.012, F if k else T, 18 + k * 9, s * 58, round=0.003, inset=0.003)
+            shell('Temple vent', 16 + k * 8, 20 + k * 8, s * 48, s * 66, 0.008, T if k == 0 else F, nu=2, nv=6)
     skull = bpy.data.objects['Skull']
     _, rp, rn, _ = skull.ray_cast(Vector((0, 0.04, 0.36)), Vector((0, 1, 0)))
     for nm, mk in (('Rear lens', lambda l: cyl(nm, 0.036, 0.016, F, helm, l, 'y', seg=40, bevel=0.003)),
