@@ -421,7 +421,7 @@ function telemetry(dt) {
     hyd: { value: Math.round(182 + busy * 46 + Math.sin(performance.now() / 900) * 3), level: 0.55 + busy * 0.4 },
     thrust: { value: Math.round(Math.min(1, thrust) * 76), level: thrust },
     span: { value: (1.3 + 6.1 * Math.min(1, spanDeg / 86) * wing).toFixed(1), level: (spanDeg / 110) * wing },
-    alt: { value: (forms.height * 34 + rig.lift).toFixed(1), level: forms.height / 2.5 },
+    alt: { value: ((forms.height + walker.alt) * 34 + rig.lift).toFixed(1), level: (forms.height + walker.alt) / 11 },
     speed: { value: Math.round(speed), level: speed / 900 },
     cell: { value: Math.round(battery), level: battery / 100 },
   });
@@ -450,8 +450,9 @@ function tick(real) {
 
   // The fighter jet flies a patrol circuit on its own; leaving it, he flies back to the pad and lands
   const cruise = forms.current === 'vehicle' && forms.params.fly > 0.85 ? 1 : 0;
-  walker.auto.fwd = cruise * 0.8;
-  walker.auto.turn = cruise * 0.42;
+  // until you take the controls; then he goes where you fly him
+  walker.auto.fwd = walker.pilot ? 0 : cruise * 0.8;
+  walker.auto.turn = walker.pilot ? 0 : cruise * 0.42;
   if (homing && !cruise) {
     const k = 1 - Math.exp(-1.6 * dt);
     rig.root.position.x -= rig.root.position.x * k;
@@ -461,7 +462,18 @@ function tick(real) {
     if (Math.hypot(rig.root.position.x, rig.root.position.z) < 0.01 && Math.abs(turns - walker.heading) < 0.01 && !forms.busy) homing = false;
   }
   // chase view while he cruises: behind and above, so the ground and air rush past him
-  if (cruise && !camFree && !stage.dragging && !walker.steering) stage.goal = { az: walker.heading + Math.PI - 0.62, el: 0.36 };
+  if (cruise && !camFree && !stage.dragging) {
+    // flown by hand the camera sits straight behind him, so you can see where you are going
+    if (walker.pilot) stage.goal = { az: walker.heading + Math.PI, el: 0.2 - 0.12 * walker.climbRate };
+    else if (!walker.steering) stage.goal = { az: walker.heading + Math.PI - 0.62, el: 0.36 };
+  }
+  // turbo: the view widens a little as he surges forward
+  const fov = 30 + 10 * walker.boost;
+  if (Math.abs(stage.camera.fov - fov) > 0.01) {
+    stage.camera.fov = fov;
+    stage.camera.updateProjectionMatrix();
+  }
+  effects.turbo = walker.boost;
   stage.padHold = flying;
   walker.update(dt, flying);
   behaviour.update(dt, st, flying ? 0.3 : 1);
@@ -512,12 +524,12 @@ function tick(real) {
   model.reactor.scale.setScalar(1 + 0.06 * Math.sin(time * 3) + behaviour.surge * 0.25);
   paint.mats.core.emissiveIntensity = glowBase.core * behaviour.core;
   paint.mats.glow.emissiveIntensity = glowBase.glow * behaviour.seam;
-  paint.mats.thrust.emissiveIntensity = p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0) + behaviour.cur.beat * 1.2;
+  paint.mats.thrust.emissiveIntensity = p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0) + behaviour.cur.beat * 1.2 + walker.boost * 4;
   effects.update(dt, time);
 
   const hover = flying ? Math.sin(time * 1.6) * 0.06 : 0;
-  rig.tilt.position.y = (model.hip || 1.98) + forms.height + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * calmW + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
-  focus.set(rig.root.position.x, 1.95 + forms.height * 0.85 + rig.lift * 0.7, rig.root.position.z);
+  rig.tilt.position.y = (model.hip || 1.98) + forms.height + walker.alt + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * calmW + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
+  focus.set(rig.root.position.x, 1.95 + (forms.height + walker.alt) * 0.85 + rig.lift * 0.7, rig.root.position.z);
   model.reactor.getWorldPosition(corePos);
   coreLight.position.copy(corePos).addScaledVector(tmp.set(0, 0, 1).applyQuaternion(rig.root.quaternion), 0.45);
   coreLight.color.copy(paint.mats.core.emissive);
@@ -539,7 +551,8 @@ function tick(real) {
     else if (app.section === 'teardown') caption = ['Teardown', app.teardownLevel > 1 ? 'Every piece of every part spread out' : `All ${rig.parts.size} parts apart, each split at its joint`];
     else if (sec) caption = [sec.label, `${sec.lines.join(' · ')} · ${sec.parts.length} parts`];
     else if (Math.abs(wingVel) > 0.03) caption = ['Wings', wingGoal ? 'Arm swinging up, blades fanning out' : 'Blades stacking, arm stowing behind his back'];
-    else if (walker.steering) caption = [flying ? 'Flying' : 'Walking', 'Under your control'];
+    else if (flying && walker.pilot) caption = [walker.boost > 0.3 ? 'Turbo' : 'Flying', 'W/S speed · A/D turn · E/Q climb and dive · Shift turbo · double-click to look round'];
+    else if (walker.steering) caption = [walker.boost > 0.3 ? 'Sprinting' : 'Walking', 'Under your control · Shift for the turbo boosters'];
     else if (homing && flying) caption = ['Returning', 'Flying back to the pad'];
     else if (cruise && camFree) caption = [`${FORMS[forms.current].label} form`, 'Free camera: drag to look round him · double-click for the chase view'];
     else caption = [`${FORMS[forms.current].label} form`, flying ? FORMS[forms.current].caption : `${FORMS[forms.current].caption} · ${st.label}: ${st.note.toLowerCase()}`];

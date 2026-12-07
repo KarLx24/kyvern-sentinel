@@ -5,7 +5,11 @@ const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-ra
 const KEYS = {
   KeyW: ['fwd', 1], ArrowUp: ['fwd', 1], KeyS: ['fwd', -1], ArrowDown: ['fwd', -1],
   KeyA: ['turn', 1], ArrowLeft: ['turn', 1], KeyD: ['turn', -1], ArrowRight: ['turn', -1],
+  // flying: climb and dive; any form: turbo boosters
+  KeyE: ['climb', 1], Space: ['climb', 1], KeyQ: ['climb', -1], KeyC: ['climb', -1],
+  ShiftLeft: ['boost', 1], ShiftRight: ['boost', 1],
 };
+const CEILING = 9; // how high above his cruising height he can climb, in metres
 
 export class Walker {
   constructor(rig, forms, opts = {}) {
@@ -13,7 +17,7 @@ export class Walker {
     this.forms = forms;
     this.range = opts.range || 24;
     this.held = new Set();
-    this.pad = { fwd: 0, turn: 0 };
+    this.pad = { fwd: 0, turn: 0, climb: 0, boost: 0 };
     this.auto = { fwd: 0, turn: 0 }; // set by the page when he flies on his own; never counts as the user taking control
     this.fwd = 0;
     this.turn = 0;
@@ -22,6 +26,10 @@ export class Walker {
     this.gait = 0; // 0 standing, 1 full stride
     this.bank = { pitch: 0, roll: 0 };
     this.speed = 0;
+    this.alt = 0; // extra height while flying, from climbing and diving
+    this.climbRate = 0;
+    this.boost = 0; // 0..1, how hard the turbo boosters are firing
+    this.pilot = false; // true once the user flies him: he stops flying his own circuit
     this.onStart = null;
     window.addEventListener('keydown', (e) => {
       if (!KEYS[e.code] || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -37,32 +45,40 @@ export class Walker {
   }
 
   update(dt, flying) {
-    let fwd = this.pad.fwd;
-    let turn = this.pad.turn;
+    const want = { fwd: this.pad.fwd, turn: this.pad.turn, climb: this.pad.climb, boost: this.pad.boost };
     for (const code of this.held) {
       const [axis, v] = KEYS[code];
-      if (axis === 'fwd') fwd += v;
-      else turn += v;
+      want[axis] += v;
     }
-    fwd = Math.max(-1, Math.min(1, fwd));
-    turn = Math.max(-1, Math.min(1, turn));
-    if ((fwd || turn) && !this.steering && this.onStart) this.onStart();
-    this.steering = !!(fwd || turn); // true while the user is driving
+    let fwd = Math.max(-1, Math.min(1, want.fwd));
+    let turn = Math.max(-1, Math.min(1, want.turn));
+    const climb = flying ? Math.max(-1, Math.min(1, want.climb)) : 0;
+    if ((fwd || turn || climb) && !this.steering && this.onStart) this.onStart();
+    this.steering = !!(fwd || turn || climb); // true while the user is driving
+    if (this.steering && flying) this.pilot = true; // he is yours until the next form change
+    if (!flying) this.pilot = false;
     if (!this.steering) {
       fwd = this.auto.fwd;
       turn = this.auto.turn;
     }
+    // a jet never stops in the air: flown by hand it cruises on, W speeds up and S slows down
+    if (flying && this.pilot) fwd = 0.65 + 0.35 * Math.max(-1.3, fwd);
+    this.boost = damp(this.boost, want.boost > 0 ? 1 : 0, want.boost > 0 ? 5 : 2.5, dt);
+    this.climbRate = damp(this.climbRate, climb, 4, dt);
+    this.alt = flying ? Math.max(-1.6, Math.min(CEILING, this.alt + this.climbRate * 3.2 * (1 + this.boost) * dt)) : damp(this.alt, 0, 3, dt);
     this.fwd = damp(this.fwd, fwd, 6, dt);
     this.turn = damp(this.turn, turn, 7, dt);
 
     const root = this.rig.root;
-    const pace = flying ? 5.2 : fwd < 0 ? 1.0 : 1.7;
+    // the turbo boosters: two and a half times the speed in the air, a sprint on foot
+    const pace = (flying ? 5.2 : fwd < 0 ? 1.0 : 1.7) * (1 + this.boost * (flying ? 1.5 : 0.9));
     this.heading += this.turn * (flying ? 1.3 : 1.7) * dt;
     this.speed = this.fwd * pace;
     root.position.x += Math.sin(this.heading) * this.speed * dt;
     root.position.z += Math.cos(this.heading) * this.speed * dt;
     const r = Math.hypot(root.position.x, root.position.z);
-    if (r > this.range) root.position.multiplyScalar(this.range / r);
+    const range = flying ? this.range * 3 : this.range; // he has the whole sky in the air
+    if (r > range) root.position.multiplyScalar(range / r);
     root.rotation.y = this.heading;
 
     const walking = !flying && this.moving;
@@ -93,7 +109,8 @@ export class Walker {
     this.bob = (-0.035 + 0.05 * Math.abs(c)) * g;
     // flying, the whole body banks into turns and dips its nose a little at speed (the page applies
     // it to the tilt group, so it works whatever shape the form is)
-    this.bank = flying ? { pitch: 0.06 * this.fwd, roll: -0.4 * this.turn } : { pitch: 0, roll: 0 };
+    // and pitches up to climb, down to dive
+    this.bank = flying ? { pitch: 0.06 * this.fwd - 0.32 * this.climbRate, roll: -0.4 * this.turn * (1 + 0.4 * this.boost) } : { pitch: 0, roll: 0 };
   }
 }
 

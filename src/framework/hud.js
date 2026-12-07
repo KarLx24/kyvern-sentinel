@@ -29,11 +29,11 @@ export class Hud {
       <div class="labels"></div>
       <div class="hover"></div>
       <aside class="partcard"></aside>
-      <div class="pad"><button data-pad="fwd:1" aria-label="Forward">▲</button><button data-pad="turn:1" aria-label="Turn left">◀</button><button data-pad="fwd:-1" aria-label="Back">▼</button><button data-pad="turn:-1" aria-label="Turn right">▶</button></div>
+      <div class="pad"><button data-pad="fwd:1" aria-label="Forward">▲</button><button data-pad="turn:1" aria-label="Turn left">◀</button><button data-pad="fwd:-1" aria-label="Back">▼</button><button data-pad="turn:-1" aria-label="Turn right">▶</button><button data-pad="climb:1" aria-label="Climb">⤒</button><button data-pad="climb:-1" aria-label="Dive">⤓</button><button data-pad="boost:1" aria-label="Turbo">TURBO</button></div>
       <div class="menus"></div>
       <footer class="dock"></footer>
       <div class="credit">${cfg.credit}</div>
-      <div class="hint">Drag to turn · scroll to zoom · click a part · WASD to walk</div>`;
+      <div class="hint">Drag to turn · scroll to zoom · click a part · WASD to walk · Shift turbo</div>`;
     const q = (s) => root.querySelector(s);
     this.prog = q('.prog');
     this.progBar = q('.prog i');
