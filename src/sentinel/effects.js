@@ -33,6 +33,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
   const box = new THREE.Box3();
   const size = new THREE.Vector3();
   const centre = new THREE.Vector3();
+  const beamAt = new THREE.Vector3();
   rig.root.updateMatrixWorld(true);
 
   // a flame under each sole, and two bigger ones on the back
@@ -130,6 +131,17 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
     beam.updateMatrixWorld(true);
     helm.pivot.attach(beam);
     beam.frustumCulled = false;
+  }
+  // in the air the scan is a fan of light from under his nose down to the ground, swept side to side
+  let groundBeam = null;
+  if (beam) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -0.55, -1, 0.7, 0.55, -1, 0.7], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0.5, 0, 0, 1, 1, 1], 2));
+    groundBeam = new THREE.Mesh(g, beam.material.clone());
+    groundBeam.frustumCulled = false;
+    groundBeam.position.set(0, -0.35, 1.1);
+    rig.tilt.add(groundBeam);
   }
 
   // floor grid for the light-line form
@@ -401,8 +413,22 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
         f.scale.set(b.x * f.userData.radius * fat, b.y * f.userData.length * thrust * kick * wob, b.z * f.userData.radius * fat);
       }
       if (beam) {
-        const k = behaviour.cur.scan * (forms.height > 0.5 ? 0 : 1);
+        const air = forms.height > 0.5 ? 1 : 0;
+        const k = behaviour.cur.scan * (1 - air);
         beam.visible = k > 0.01;
+        if (groundBeam) {
+          const kg = behaviour.cur.scan * air;
+          groundBeam.visible = kg > 0.01;
+          if (groundBeam.visible) {
+            const u = groundBeam.material.uniforms;
+            u.uColor.value.copy(glow);
+            u.uTime.value = time;
+            u.uPower.value = kg * 1.6;
+            groundBeam.rotation.y = Math.sin(time * 0.9) * 0.7;
+            groundBeam.getWorldPosition(beamAt);
+            groundBeam.scale.set(beamAt.y * 0.8, beamAt.y, beamAt.y);
+          }
+        }
         beam.material.uniforms.uColor.value.copy(glow);
         beam.material.uniforms.uTime.value = time;
         beam.material.uniforms.uPower.value = k;

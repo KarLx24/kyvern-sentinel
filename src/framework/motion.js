@@ -18,7 +18,7 @@ export class Walker {
     this.range = opts.range || 24;
     this.held = new Set();
     this.pad = { fwd: 0, turn: 0, climb: 0, boost: 0 };
-    this.auto = { fwd: 0, turn: 0 }; // set by the page when he flies on his own; never counts as the user taking control
+    this.auto = { fwd: 0, turn: 0, boost: 0, alt: null }; // set by the page when he flies on his own; never counts as the user taking control
     this.fwd = 0;
     this.turn = 0;
     this.heading = 0;
@@ -63,9 +63,12 @@ export class Walker {
     }
     // a jet never stops in the air: flown by hand it cruises on, W speeds up and S slows down
     if (flying && this.pilot) fwd = 0.65 + 0.35 * Math.max(-1.3, fwd);
-    this.boost = damp(this.boost, want.boost > 0 ? 1 : 0, want.boost > 0 ? 5 : 2.5, dt);
+    const boostGoal = Math.max(want.boost > 0 ? 1 : 0, flying ? this.auto.boost : 0);
+    this.boost = damp(this.boost, boostGoal, want.boost > 0 ? 5 : 2.5, dt);
     this.climbRate = damp(this.climbRate, climb, 4, dt);
     this.alt = flying ? Math.max(-1.6, Math.min(CEILING, this.alt + this.climbRate * 3.2 * (1 + this.boost) * dt)) : damp(this.alt, 0, 3, dt);
+    // flying on his own, he eases to the height the state asks for
+    if (flying && !this.pilot && !climb && this.auto.alt != null) this.alt = damp(this.alt, this.auto.alt, 0.8, dt);
     this.fwd = damp(this.fwd, fwd, 6, dt);
     this.turn = damp(this.turn, turn, 7, dt);
 
