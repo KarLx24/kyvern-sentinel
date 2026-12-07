@@ -8,6 +8,16 @@ import { SECTIONS, attachWings } from './model.js';
 
 const HEIGHT = 3.67; // how tall he stands on the page, crest to sole
 const HEAD = 0.85; // the Halo helmet is drawn big; this shrinks the whole head (and halo) toward the neck
+// His build: the Blender armour is heavy, so each part is trimmed. Numbers scale a part's own shell
+// [across, along, front-to-back] (one number = across and front-to-back); `span` and `hips` pull the
+// shoulder and hip joints in, `legs` and `arms` lengthen the limbs. Athletic, not skinny: the chest,
+// shoulders and forearms stay big, the hips go narrow, the waist stays straight.
+const BUILD = {
+  chest: [0.94, 1, 0.86], abdomen: 0.84, pelvis: 0.8, core: 0.92, prow: 0.9,
+  shoulder: 0.9, pauldron: 0.88, upperarm: 0.84, forearm: 0.9, hand: 0.95,
+  thigh: 0.8, knee: 0.82, boot: 0.9,
+  span: 0.95, hips: 0.82, legs: 1.06, arms: 1.04,
+};
 
 // Blender material name -> paint role, so colour lines repaint him.
 const ROLE = {
@@ -177,8 +187,35 @@ export function buildFromBlender(rig, mats, gltf) {
   const head = rig.get('helm').body;
   head.scale.setScalar(HEAD);
   head.position.y += 0.03; // keep the neck showing above the collar
+  applyBuild(rig, BUILD);
   handles.hip = rig.tilt.position.y;
   return attachWings(handles);
+}
+
+// Trim every part to BUILD. Children hang off a part's `shift`, not its `body`, so scaling a body
+// changes only that shell; the joint holder (pivot.parent) is what moves a joint.
+function applyBuild(rig, b) {
+  const sole = () => (rig.root.updateMatrixWorld(true), new THREE.Box3().setFromObject(rig.root).min.y);
+  const before = sole();
+  const L = b.legs || 1;
+  const A = b.arms || 1;
+  for (const [id, part] of rig.parts) {
+    const kind = id.replace(/_[lr]$/, '');
+    const k = b[kind];
+    if (k != null && part.body) {
+      const [x, y, z] = Array.isArray(k) ? k : [k, 1, k];
+      part.body.scale.multiply(new THREE.Vector3(x, y, z));
+    }
+    const joint = part.pivot.parent.position;
+    if (kind === 'shoulder' && b.span) joint.x *= b.span;
+    if (kind === 'thigh' && b.hips) joint.x *= b.hips;
+    if (kind === 'knee' || kind === 'boot') joint.y *= L;
+    if (kind === 'thigh' || kind === 'knee') part.body.scale.y *= L;
+    if (kind === 'forearm' || kind === 'hand') joint.multiplyScalar(A);
+    if (kind === 'upperarm' || kind === 'forearm') part.body.scale.y *= A;
+  }
+  // longer legs: lift him so his soles stay on the floor
+  rig.tilt.position.y += before - sole();
 }
 
 // The model file carries a soft contact shadow painted into every point (see tools/export_glb.py).
