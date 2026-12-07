@@ -451,8 +451,16 @@ function tick(real) {
   // The fighter jet flies a patrol circuit on its own; leaving it, he flies back to the pad and lands
   const cruise = forms.current === 'vehicle' && forms.params.fly > 0.85 ? 1 : 0;
   // until you take the controls; then he goes where you fly him
-  walker.auto.fwd = walker.pilot ? 0 : cruise * 0.8;
-  walker.auto.turn = walker.pilot ? 0 : cruise * 0.42;
+  // the state sets how he flies it: speed, turns, height and boosters
+  const jet = { speed: 0.8, turn: 0.42, alt: 0, weave: 0, jink: 0, boost: 0, thrust: 1, ...st.jet };
+  const jink = jet.jink ? Math.sign(Math.sin(time * 1.3)) * Math.max(0, Math.abs(Math.sin(time * 1.3)) - 0.55) * 2.6 : 0;
+  walker.auto.fwd = walker.pilot ? 0 : cruise * jet.speed;
+  walker.auto.turn = walker.pilot ? 0 : cruise * (jet.turn + jet.weave * Math.sin(time * 0.55) + jet.jink * jink);
+  walker.auto.alt = cruise ? jet.alt : null;
+  walker.auto.boost = cruise ? jet.boost * (jet.jink ? 0.4 + 0.6 * (Math.sin(time * 0.9) > 0.3) : 1) : 0;
+  // combat: a barrel roll every few seconds
+  const rollAt = time % 6.5;
+  const barrel = cruise && jet.jink && !walker.pilot && rollAt < 1.2 ? (1 - Math.cos((Math.PI * rollAt) / 1.2)) * Math.PI : 0;
   if (homing && !cruise) {
     const k = 1 - Math.exp(-1.6 * dt);
     rig.root.position.x -= rig.root.position.x * k;
@@ -498,7 +506,7 @@ function tick(real) {
     if (!camFree) stage.setZoom(1);
     cine = null;
   }
-  if (walker.bank.pitch || walker.bank.roll) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll)));
+  if (walker.bank.pitch || walker.bank.roll || barrel) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll + barrel)));
   rig.update(dt);
 
   // the model's own moving pieces
@@ -524,7 +532,7 @@ function tick(real) {
   model.reactor.scale.setScalar(1 + 0.06 * Math.sin(time * 3) + behaviour.surge * 0.25);
   paint.mats.core.emissiveIntensity = glowBase.core * behaviour.core;
   paint.mats.glow.emissiveIntensity = glowBase.glow * behaviour.seam;
-  paint.mats.thrust.emissiveIntensity = p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0) + behaviour.cur.beat * 1.2 + walker.boost * 4;
+  paint.mats.thrust.emissiveIntensity = (p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0)) * (flying ? jet.thrust : 1) + behaviour.cur.beat * 1.2 + walker.boost * 4;
   effects.update(dt, time);
 
   const hover = flying ? Math.sin(time * 1.6) * 0.06 : 0;
@@ -555,7 +563,7 @@ function tick(real) {
     else if (walker.steering) caption = [walker.boost > 0.3 ? 'Sprinting' : 'Walking', 'Under your control · Shift for the turbo boosters'];
     else if (homing && flying) caption = ['Returning', 'Flying back to the pad'];
     else if (cruise && camFree) caption = [`${FORMS[forms.current].label} form`, 'Free camera: drag to look round him · double-click for the chase view'];
-    else caption = [`${FORMS[forms.current].label} form`, flying ? FORMS[forms.current].caption : `${FORMS[forms.current].caption} · ${st.label}: ${st.note.toLowerCase()}`];
+    else caption = [`${FORMS[forms.current].label} form`, flying ? `${st.label}: ${jet.note.toLowerCase()} · W/A/S/D to take the controls` : `${FORMS[forms.current].caption} · ${st.label}: ${st.note.toLowerCase()}`];
   }
   hud.setCaption(caption[0], caption[1]);
   labels(real);

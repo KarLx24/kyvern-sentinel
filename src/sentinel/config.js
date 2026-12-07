@@ -100,13 +100,18 @@ export const FORMS = {
 };
 
 // States: five things he does. `pose` is extra joint rotation in degrees, blended in and out.
+// `jet` is how the state flies in fighter jet form: speed and turn of the circuit, `alt` extra height,
+// `weave` a slow S-curve, `jink` sharp side steps and barrel rolls, `boost` the boosters, `thrust` engine glow.
 //   scan   head sweeps side to side with the visor beam on      flare  wings open wider
 //   beat   wings beat                                          wings  false folds them away
 export const STATES = {
-  guard: { label: 'Guard', note: 'Standing watch', pulse: 0.9, level: 1, look: 1, sway: 1 },
-  scan: { label: 'Scan', note: 'Head sweeps the area, visor beam on', pulse: 2.4, level: 1.2, look: 0, sway: 0.5, scan: 1, pose: { abdomen: [2, 0, 0] } },
+  guard: { label: 'Guard', note: 'Standing watch', pulse: 0.9, level: 1, look: 1, sway: 1,
+    jet: { note: 'Flying the patrol circuit', speed: 0.8, turn: 0.42 } },
+  scan: { label: 'Scan', note: 'Head sweeps the area, visor beam on', pulse: 2.4, level: 1.2, look: 0, sway: 0.5, scan: 1, pose: { abdomen: [2, 0, 0] },
+    jet: { note: 'Slow search pattern, sensor beam sweeping the ground', speed: 0.5, turn: 0.3, weave: 0.7, alt: 1.6 } },
   combat: {
     label: 'Combat', note: 'Guard up, wings flared', pulse: 4.5, level: 1.5, look: 0.5, sway: 0.5, flare: 1, drop: 0.07,
+    jet: { note: 'Evasive flying: hard jinks, barrel rolls, booster bursts', speed: 1, turn: 0.45, jink: 1, boost: 0.35, alt: -0.6 },
     pose: {
       abdomen: [5, 14, 0], chest: [3, 8, 0], helm: [2, -20, 0],
       shoulder_l: [-48, 0, 6], forearm_l: [-88, 0, -10], shoulder_r: [26, 0, 10], forearm_r: [-104, 0, -6],
@@ -115,10 +120,12 @@ export const STATES = {
   },
   overdrive: {
     label: 'Overdrive', note: 'Reactor at full, wings beating', pulse: 7, level: 1.9, look: 0.3, sway: 1.5, spin: 6, beat: 1, flare: 0.5,
+    jet: { note: 'Boosters lit, top speed', speed: 1, turn: 0.34, boost: 1, alt: 1 },
     pose: { helm: [-12, 0, 0], chest: [-5, 0, 0], shoulder_l: [8, 0, 26], shoulder_r: [8, 0, 26], forearm_l: [-46, 0, 0], forearm_r: [-46, 0, 0] },
   },
   standby: {
     label: 'Standby', note: 'Powered down, wings stowed', pulse: 0.35, level: 0.3, look: 0, sway: 0.2, wings: false, drop: 0.03,
+    jet: { note: 'Engines idling, gliding low and slow', speed: 0.32, turn: 0.22, alt: -1.5, thrust: 0.25 },
     pose: { helm: [24, 0, 0], chest: [7, 0, 0], abdomen: [6, 0, 0], shoulder_l: [6, 0, -3], shoulder_r: [6, 0, -3], forearm_l: [-6, 0, 0], forearm_r: [-6, 0, 0] },
   },
 };
