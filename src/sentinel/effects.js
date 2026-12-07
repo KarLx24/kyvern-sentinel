@@ -61,7 +61,39 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
     box.setFromObject(chest.body);
     box.getSize(size);
     box.getCenter(centre);
-    for (const s of [-1, 1]) addFlame(chest, new THREE.Vector3(centre.x + s * size.x * 0.17, box.min.y + size.y * 0.25, box.min.z + 0.08), new THREE.Vector3(0, -0.97, -0.24).normalize(), 0.075, 0.8);
+    const dir = new THREE.Vector3(0, -0.97, -0.24).normalize();
+    for (const s of [-1, 1]) {
+      const at = new THREE.Vector3(centre.x + s * size.x * 0.17, box.min.y + size.y * 0.25, box.min.z + 0.02);
+      // the turbo boosters: a pod on each side of his back, nozzle down and back; the flame comes out of it
+      const pod = new THREE.Group();
+      const m = paint.mats;
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.5, 24, 1), m.armor2);
+      shell.position.y = 0.25;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), m.armor2);
+      cap.position.y = 0.5;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.014, 8, 28), m.trim);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.34;
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.12, 24, 1, true), m.frame);
+      bell.position.y = -0.04;
+      const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.01, 8, 28), m.glow);
+      glowRing.rotation.x = Math.PI / 2;
+      glowRing.position.y = -0.09;
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.12), m.trim);
+      fin.position.set(s * 0.12, 0.3, 0);
+      for (const o of [shell, cap, band, bell, glowRing, fin]) {
+        o.castShadow = true;
+        pod.add(o);
+      }
+      pod.name = 'Turbo booster';
+      pod.position.copy(at).addScaledVector(dir, -0.06);
+      pod.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+      stage.scene.add(pod);
+      pod.updateMatrixWorld(true);
+      chest.body.attach(pod);
+      addFlame(chest, at.clone().addScaledVector(dir, 0.06), dir, 0.11, 0.9);
+      flames[flames.length - 1].userData.booster = true;
+    }
   }
 
   // the visor's scan: a flat fan of light from his eyes, swept by the head
@@ -273,6 +305,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
   const ground = new THREE.Vector3();
 
   const fx = {
+    turbo: 0, // 0..1, set by the page each frame from the turbo key
     // a part has just locked into place
     lock(at) {
       spark(at, 60);
@@ -351,16 +384,21 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
       const glow = paint.mats.glow.emissive;
       // flames follow the thrust the form asks for, with a kick when the user flies him
       const thrust = Math.max(0, Math.min(1.4, (paint.mats.thrust.emissiveIntensity - 0.6) / 5));
+      const turbo = this.turbo || 0;
       for (const f of flames) {
-        f.visible = thrust > 0.01;
+        // turbo: the boosters roar out long and white-hot, the engines burn longer too
+        const kick = 1 + turbo * (f.userData.booster ? 2.6 : 0.9);
+        f.visible = thrust * kick > 0.01;
         if (!f.visible) continue;
         const u = f.material.uniforms;
         u.uColor.value.copy(glow);
         u.uTime.value = time;
-        u.uPower.value = Math.min(1, thrust * 1.4);
+        u.uPower.value = Math.min(1, thrust * 1.4 + turbo * 0.4);
+        if (turbo > 0.05) u.uColor.value.lerp(hot, turbo * 0.5);
         const wob = 1 + 0.06 * Math.sin(time * 37 + f.id);
         const b = f.userData.base;
-        f.scale.set(b.x * f.userData.radius, b.y * f.userData.length * thrust * wob, b.z * f.userData.radius);
+        const fat = 1 + turbo * (f.userData.booster ? 0.5 : 0.25);
+        f.scale.set(b.x * f.userData.radius * fat, b.y * f.userData.length * thrust * kick * wob, b.z * f.userData.radius * fat);
       }
       if (beam) {
         const k = behaviour.cur.scan * (forms.height > 0.5 ? 0 : 1);
@@ -375,7 +413,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
         const root = rig.root;
         const hx = Math.sin(root.rotation.y);
         const hz = Math.cos(root.rotation.y);
-        const len = 1.6 * fly;
+        const len = 1.6 * fly * (1 + turbo * 1.6);
         for (let i = 0; i < N; i++) {
           const x = wrap(seeds[i * 3], root.position.x);
           const z = wrap(seeds[i * 3 + 2], root.position.z);
