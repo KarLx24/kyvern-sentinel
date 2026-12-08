@@ -652,10 +652,10 @@ helm = empty('helm', chest, (0, 0, 0.66))  # world z 3.81
 cyl('Neck', 0.1, 0.26, F, helm, (0, 0.02, 0.02))
 for z in (-0.04, 0.03, 0.1):
     torus('Neck ring', 0.105, 0.013, T if z == 0.03 else F, helm, (0, 0.02, z), 'z')
-loft('Skull', [dict(z=0.1, w=0.25, d=0.3, c=0.07, y=0.02), dict(z=0.24, w=0.33, d=0.38, c=0.1, y=0.02), dict(z=0.42, w=0.335, d=0.41, c=0.13, y=0.035), dict(z=0.53, w=0.25, d=0.34, c=0.11, y=0.06), dict(z=0.575, w=0.12, d=0.2, c=0.05, y=0.08)], A, helm, bevel=0.02, lines=())
+loft('Skull', [dict(z=0.1, w=0.25, d=0.3, c=0.07, y=0.02), dict(z=0.24, w=0.33, d=0.38, c=0.1, y=0.02), dict(z=0.42, w=0.335, d=0.41, c=0.13, y=0.035), dict(z=0.505, w=0.295, d=0.375, c=0.13, y=0.048), dict(z=0.56, w=0.215, d=0.295, c=0.1, y=0.06), dict(z=0.592, w=0.12, d=0.17, c=0.055, y=0.068), dict(z=0.604, w=0.035, d=0.05, c=0.016, y=0.072)], A, helm, bevel=0.02, lines=(), sub=8)
 # ---- face -------------------------------------------------------------------------------
-# The Halo face (Kyvern's own): one smooth shell, two big open lens eyes, a single light line for
-# a mouth, the Kyvern mark laid flat in the forehead, round ear discs and a bronze halo arc.
+# The Aperture face (Kyvern's own): camera-aperture lens eyes under soft bronze brows, a smooth
+# upper mask and rounded jaw split by one light line, wheel ears, and a light seam over the head.
 FACE_R = 0.165  # the face wraps a cylinder of this radius
 
 
@@ -693,35 +693,87 @@ def arc(name, rad, tube, a0, a1, mat, parent, loc=(0, 0, 0), axis='y', rot=(0, 0
     return finish(name, bm, mat, parent, loc, rot, bevel=0)
 
 
-def face_halo():
-    """Calm and clean: one smooth face shell, two big round lenses with nothing over them, a single
-    light line for a mouth, the Kyvern mark inlaid flat on the forehead, round ear discs and a
-    bronze halo arc behind the head."""
-    fplate('Face shell', [(-0.128, 0.352), (0.128, 0.352), (0.14, 0.24), (0.118, 0.12), (0.07, 0.056), (-0.07, 0.056), (-0.118, 0.12), (-0.14, 0.24)], 0.036, A2, -0.162, round=0.045, inset=0.012)
-    fplate('Brow line', [(-0.112, 0.312), (0.112, 0.312), (0.112, 0.304), (-0.112, 0.304)], 0.04, A, -0.162, round=0.003, inset=0.003)
-    # the Kyvern mark: three small blades laid flat into the forehead, not standing up
-    fplate('Mark blade', [(0.0, 0.318), (0.012, 0.332), (0.0, 0.35), (-0.012, 0.332)], 0.042, T, -0.162, round=0.002, inset=0.003)
-    fplate('Mark light', [(0.0, 0.325), (0.005, 0.333), (0.0, 0.343), (-0.005, 0.333)], 0.044, G, -0.162, round=0, inset=0.002)
-    fplate('Mouth slot', [(-0.034, 0.134), (0.034, 0.134), (0.03, 0.118), (-0.03, 0.118)], 0.04, F, -0.162, round=0.006, inset=0.004)
-    fplate('Mouth light', [(-0.026, 0.128), (0.026, 0.128), (0.026, 0.124), (-0.026, 0.124)], 0.042, G, -0.162, round=0.002, inset=0.002)
+def skull_hit(el, az):
+    """Point and outward normal on the skull, looking out from inside the head (helm space)."""
+    d = Vector((math.cos(R(el)) * math.sin(R(az)), -math.cos(R(el)) * math.cos(R(az)), math.sin(R(el))))
+    _, pos, n, _ = bpy.data.objects['Skull'].ray_cast(Vector((0, 0.045, 0.34)), d)
+    return pos, n.normalized()
+
+
+def shell(name, el0, el1, az0, az1, thick, mat, lift=0.0, nu=10, nv=10, bevel=0.004):
+    """A curved armour panel that follows the dome: the patch of skull between two elevations and
+    two azimuths (degrees), raised `lift` off it and `thick` deep. No flat faces on top."""
+    bm = bmesh.new()
+    outer, inner = [], []
+    for i in range(nu + 1):
+        ro, ri = [], []
+        for j in range(nv + 1):
+            p, n = skull_hit(el0 + (el1 - el0) * i / nu, az0 + (az1 - az0) * j / nv)
+            ro.append(bm.verts.new(p + n * (lift + thick)))
+            ri.append(bm.verts.new(p + n * (lift - 0.003)))
+        outer.append(ro)
+        inner.append(ri)
+    for i in range(nu):
+        for j in range(nv):
+            bm.faces.new((outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j]))
+            bm.faces.new((inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1]))
+    edge = [(i, 0) for i in range(nu)] + [(nu, j) for j in range(nv)] + [(i, nv) for i in range(nu, 0, -1)] + [(0, j) for j in range(nv, 0, -1)]
+    for k in range(len(edge)):
+        a, b = edge[k], edge[(k + 1) % len(edge)]
+        bm.faces.new((outer[a[0]][a[1]], outer[b[0]][b[1]], inner[b[0]][b[1]], inner[a[0]][a[1]]))
+    return finish(name, bm, mat, helm, bevel=bevel)
+
+
+def face_aperture():
+    """Optics: a two-piece face (smooth upper mask, rounded jaw) split by one light line, camera-
+    aperture eyes with an iris ring, soft bronze brows that give him expression, and round
+    wheel ears with vents. A light seam runs flat over the top of the head."""
+    fplate('Upper face', [(-0.132, 0.35), (0.132, 0.35), (0.14, 0.24), (0.12, 0.152), (-0.12, 0.152), (-0.14, 0.24)], 0.034, A2, -0.162, round=0.03, inset=0.012)
+    fplate('Mouth line', [(-0.1, 0.15), (0.1, 0.15), (0.096, 0.14), (-0.096, 0.14)], 0.04, G, -0.162, round=0.003, inset=0.002)
+    fplate('Jaw', [(-0.112, 0.138), (0.112, 0.138), (0.092, 0.085), (0.05, 0.055), (-0.05, 0.055), (-0.092, 0.085)], 0.036, A, -0.162, tilt=1, round=0.03, inset=0.012)
+    fplate('Chin light', [(-0.014, 0.072), (0.014, 0.072), (0.014, 0.066), (-0.014, 0.066)], 0.038, G, -0.162, tilt=1, round=0.002, inset=0.002)
+    seam(helm, [(0, -0.2, 0.352)] + [tuple(p + n * 0.004) for p, n in (skull_hit(e, 0) for e in range(12, 176, 12))], width=0.012, depth=0.01, mat=G)
     for s in (1, -1):
-        fplate('Cheek pad', mx([(0.084, 0.2), (0.134, 0.214), (0.122, 0.13), (0.09, 0.112)], s), 0.044, A, -0.162, round=0.016, inset=0.01)
-        ex, ez = s * 0.064, 0.248
-        ey = -0.2 + wrap(ex)
-        cyl('Eye socket', 0.036, 0.012, F, helm, (ex, ey, ez), 'y', seg=40, bevel=0.003)
-        torus('Eye bezel', 0.036, 0.005, T, helm, (ex, ey - 0.006, ez), 'y', seg=40, tseg=8)
-        sphere('Eye light', 0.025, G, helm, (ex, ey + 0.008, ez))
-        plate('Skull plate', mx([(-0.11, 0.41), (0.1, 0.47), (0.2, 0.37), (0.17, 0.2), (-0.07, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.03)
-        cyl('Ear disc', 0.078, 0.05, A, helm, (s * 0.178, 0.03, 0.27), 'x', seg=40, bevel=0.01)
-        torus('Ear ring', 0.06, 0.007, T, helm, (s * 0.205, 0.03, 0.27), 'x', seg=40, tseg=8)
-        cyl('Ear light', 0.022, 0.012, G, helm, (s * 0.205, 0.03, 0.27), 'x', seg=24, bevel=0)
-        box('Halo strut', (0.06, 0.03, 0.03), F, helm, (s * 0.235, 0.09, 0.27), bevel=0.006)
-    # halo: an arc over and around the head, standing behind it
-    arc('Halo', 0.265, 0.011, -18, 198, T, helm, (0, 0.1, 0.27), 'y')
-    arc('Halo light', 0.265, 0.004, 20, 160, G, helm, (0, 0.088, 0.27), 'y')
+        ex, ez = s * 0.066, 0.246
+        ey = -0.198 + wrap(ex)
+        cyl('Eye socket', 0.04, 0.012, F, helm, (ex, ey, ez), 'y', seg=40, bevel=0.003)
+        torus('Eye bezel', 0.039, 0.0055, T, helm, (ex, ey - 0.006, ez), 'y', seg=40, tseg=8)
+        torus('Eye iris', 0.022, 0.004, G, helm, (ex, ey - 0.004, ez), 'y', seg=32, tseg=8)
+        for k in range(6):  # aperture blades closing toward the iris
+            a = R(k * 60 + 15)
+            cyl('Aperture blade', 0.012, 0.006, F, helm, (ex + 0.03 * math.cos(a), ey - 0.003, ez + 0.03 * math.sin(a)), 'y', seg=3, rot=(0, -k * 60, 0), bevel=0)
+        sphere('Eye light', 0.009, CORE, helm, (ex, ey - 0.002, ez))
+        # colour: a pair of slanted marks under each eye, in the paint line's marker colour
+        for k in range(2):
+            fplate('Cheek mark', mx([(0.084 + k * 0.016, 0.196), (0.094 + k * 0.016, 0.196), (0.086 + k * 0.016, 0.168), (0.076 + k * 0.016, 0.168)], s), 0.038, RD, -0.162, round=0.002, inset=0.002)
+        # brow: a soft bronze arc over each eye, lifted at the outer end
+        arc('Brow', 0.064, 0.008, 30 if s > 0 else 30, 150 if s > 0 else 150, T, helm, (ex, ey - 0.012, ez + 0.002), 'y', rot=(0, s * 12, 0))
+        cyl('Ear wheel', 0.085, 0.05, F, helm, (s * 0.178, 0.03, 0.27), 'x', seg=48, bevel=0.01)
+        torus('Ear tyre', 0.075, 0.011, A2, helm, (s * 0.2, 0.03, 0.27), 'x', seg=48, tseg=10)
+        cyl('Ear hub', 0.034, 0.03, T, helm, (s * 0.205, 0.03, 0.27), 'x', seg=32, bevel=0.004)
+        cyl('Ear light', 0.014, 0.034, G, helm, (s * 0.206, 0.03, 0.27), 'x', seg=24, bevel=0)
+        torus('Ear ring', 0.05, 0.006, RD, helm, (s * 0.204, 0.03, 0.27), 'x', seg=40, tseg=8)
+        plate('Skull plate', mx([(-0.1, 0.4), (0.08, 0.45), (0.17, 0.38), (0.15, 0.2), (-0.06, 0.21)], s), 0.022, A2, helm, (s * 0.158, 0.03, 0.0), (0, 0, s * 90), inset=0.008, round=0.03)
 
+    # a bit more on the head: two crown plates either side of the light seam with bronze edges,
+    # three vents at each temple, and a small aperture lens at the back of the head
+    for s in (1, -1):
+        # crown plates: curved shells that follow the dome either side of the light seam
+        shell('Crown plate', 26, 64, s * 4, s * 34, 0.012, A2)
+        shell('Crown edge', 24, 27, s * 4, s * 35, 0.016, T, nu=2)
+        shell('Crown light', 34, 56, s * 28, s * 30.5, 0.016, G, nu=8, nv=2, bevel=0)
+        shell('Crown stripe', 30, 60, s * 8, s * 12, 0.015, RD, nu=8, nv=2)
+        shell('Crown tip', 60, 64, s * 4, s * 34, 0.015, T, nu=2)
+        for k in range(3):
+            shell('Temple vent', 16 + k * 8, 20 + k * 8, s * 48, s * 66, 0.008, (T, RD, F)[k], nu=2, nv=6)
+    skull = bpy.data.objects['Skull']
+    _, rp, rn, _ = skull.ray_cast(Vector((0, 0.04, 0.36)), Vector((0, 1, 0)))
+    for nm, mk in (('Rear lens', lambda l: cyl(nm, 0.036, 0.016, F, helm, l, 'y', seg=40, bevel=0.003)),
+                   ('Rear lens ring', lambda l: torus(nm, 0.04, 0.007, T, helm, l, 'y', seg=40, tseg=8)),
+                   ('Rear lens iris', lambda l: torus(nm, 0.018, 0.004, G, helm, l, 'y', seg=32, tseg=8))):
+        mk((0, rp.y + (0.002 if nm == 'Rear lens' else 0.008), rp.z))
 
-face_halo()
+face_aperture()
 
 # ---- prow: the starship's nose ---------------------------------------------------------------
 # Folded away inside the chest while he stands; it comes out when he turns into the starship and
@@ -1116,6 +1168,7 @@ VIEWS = {
     'bust': ((1.6, -6.5, 3.0), (0, 0, 3.45), 85),
     'face': ((0, -2.0, 4.68), (0, 0, 4.6), 85),
     'face34': ((1.25, -1.6, 4.76), (0, 0, 4.6), 85),
+    'faceback': ((-1.3, 1.5, 5.0), (0, 0, 4.62), 85),
     'eyes': ((0, -1.2, 4.66), (0, 0, 4.62), 135),
 }
 loc, tgt, lens = VIEWS[CAM]

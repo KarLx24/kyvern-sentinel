@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mesh, group, box, disc, ring, plate, loft, beam } from '../framework/shapes.js';
 
 export const SECTIONS = [
-  { id: 'helm', label: 'Helm', lines: ['Lens eyes and halo', 'Neck servo, 2 axes'], view: [0.45, 0.16] },
+  { id: 'helm', label: 'Helm', lines: ['Aperture eyes and crown plates', 'Neck servo, 2 axes'], view: [0.45, 0.16] },
   { id: 'core', label: 'Core', lines: ['Reactor and orbit rings', 'Feeds every seam light'], view: [0.2, 0.08] },
   { id: 'torso', label: 'Torso', lines: ['Chest, abdomen, pelvis', 'Back unit and thrusters'], view: [-0.6, 0.12] },
   { id: 'shoulders', label: 'Shoulders', lines: ['Pauldron over a ball joint', 'Carries the wing load'], view: [0.75, 0.2] },
