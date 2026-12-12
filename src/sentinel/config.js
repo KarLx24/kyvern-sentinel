@@ -4,10 +4,11 @@
 // One material per role. `glow` is how hard a light role shines.
 export const ROLES = {
   // `wear` is how scuffed the metal is: 0 factory fresh (the clean look Karl chose), 1 scratched plate
-  armor: { rough: 0.38, metal: 0.72, env: 1.25, wear: 0, coat: 1, coatRough: 0.1 },
-  armor2: { rough: 0.42, metal: 0.65, env: 1.15, wear: 0, coat: 0.7, coatRough: 0.18 },
-  frame: { rough: 0.5, metal: 0.85, env: 0.9, wear: 0 },
-  trim: { rough: 0.24, metal: 1, env: 1.4, wear: 0 },
+  // `flake`, `brush`, `cast` and `pearl` are the fine finish, see paint.js
+  armor: { rough: 0.38, metal: 0.72, env: 1.25, wear: 0, coat: 1, coatRough: 0.1, flake: 0.26, pearl: 0.6 },
+  armor2: { rough: 0.42, metal: 0.65, env: 1.15, wear: 0, coat: 0.7, coatRough: 0.18, flake: 0.2, pearl: 0.5 },
+  frame: { rough: 0.5, metal: 0.85, env: 0.9, wear: 0, cast: 0.2 },
+  trim: { rough: 0.24, metal: 1, env: 1.4, wear: 0, brush: 0.09, pearl: 0.3 },
   mark: { rough: 0.45, metal: 0.3 },
   visor: { rough: 0.12, metal: 0.9, color: '#04070b' },
   glow: { glow: 1.5 },

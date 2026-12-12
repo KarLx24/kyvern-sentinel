@@ -567,30 +567,43 @@ def seat(surface, own_pt, toward, roll=0.0, lift=0.0):
     return m @ Matrix.Rotation(R(roll), 4, 'Z')
 
 
-def lettering(name, text, size, mat, parent, at, depth=0.004, spacing=1.08):
-    """Raised lettering seated on a plate: `at` is a matrix from seat(). Only for centre parts: a
-    mirrored side would read backwards."""
-    cu = bpy.data.curves.new(name, 'FONT')
-    cu.body = text
-    cu.size = size
-    cu.extrude = depth
-    cu.space_character = spacing
-    cu.align_x = 'CENTER'
-    cu.align_y = 'CENTER'
-    if font():
-        cu.font = font()
-    tmp = bpy.data.objects.new(name + ' src', cu)
-    ROOT.objects.link(tmp)
-    bpy.context.view_layer.update()
-    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(tmp)
-    me.materials.clear()
-    me.materials.append(mat)
-    ob = bpy.data.objects.new(name, me)
-    ROOT.objects.link(ob)
-    ob.parent = parent
-    ob.matrix_local = at
-    return ob
+def lettering(name, text, size, mat, parent, at, depth=0.012, spacing=1.08, face=None):
+    """A raised badge seated on a plate: `at` is a matrix from seat(). Each letter is a solid block
+    of metal (`face`, bronze unless told otherwise) with a chamfered edge that catches the light,
+    standing on a slightly wider lit bed of `mat`, so the light shows as a rim round every letter
+    and it reads as cut metal, not print. Only for centre parts: a mirrored side would read backwards."""
+    def layer(nm, m, extrude, bevel, offset, z):
+        cu = bpy.data.curves.new(nm, 'FONT')
+        cu.body = text
+        cu.size = size
+        cu.extrude = extrude
+        cu.bevel_depth = bevel
+        cu.bevel_resolution = 1
+        cu.offset = offset
+        cu.space_character = spacing
+        cu.align_x = 'CENTER'
+        cu.align_y = 'CENTER'
+        cu.resolution_u = 6
+        if font():
+            cu.font = font()
+        tmp = bpy.data.objects.new(nm + ' src', cu)
+        ROOT.objects.link(tmp)
+        bpy.context.view_layer.update()
+        me = bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(tmp)
+        me.materials.clear()
+        me.materials.append(m)
+        ob = bpy.data.objects.new(nm, me)
+        ROOT.objects.link(ob)
+        ob.parent = parent
+        ob.matrix_local = at @ Matrix.Translation((0, 0, z))
+        return ob
+
+    rim = size * 0.055
+    layer(name + ' light', mat, 0.0012, 0.0, rim, 0.0012)  # the lit bed, a rim wider than the letter
+    cut = size * 0.035
+    # the curve is extruded both ways from its middle, and the chamfer adds to that
+    return layer(name, face or T, depth / 2 - cut, cut, -cut * 0.5, depth / 2 + 0.0012)
 
 
 def crest(name, size, parent, at):
@@ -692,7 +705,7 @@ for s in (1, -1):
 plate('Sternum', [(-0.07, 0.68), (0.07, 0.68), (0.045, 0.5), (0.0, 0.47), (-0.045, 0.5)], 0.13, A2, chest, (0, -0.2, 0), (-6, 0, 0), inset=0.015)
 box('Sternum light', (0.03, 0.012, 0.1), G, chest, (0, -0.338, 0.6), (-6, 0, 0), bevel=0)
 # marks: his unit number seated in the left chest panel, the Kyvern crest in the right one
-lettering('Unit mark', 'SN-01', 0.05, G, chest, seat(pec[1], (0.226, -2, 0.505), (0, 1, 0), lift=0.001))
+lettering('Unit mark', 'SN-01', 0.058, G, chest, seat(pec[1], (0.226, -2, 0.505), (0, 1, 0), lift=0.001))
 crest('Crest', 0.086, chest, seat(pec[-1], (-0.226, -2, 0.505), (0, 1, 0), lift=0.001))
 cyl('Shoulder yoke', 0.09, 1.54, F, chest, (0, 0.02, 0.47), 'x')
 plate('Back plate', [(-0.42, 0.66), (0.42, 0.66), (0.3, 0.02), (-0.3, 0.02)], 0.1, A, chest, (0, 0.32, 0), inset=0.03)

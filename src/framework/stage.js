@@ -79,7 +79,9 @@ export class Stage {
     this.backdrop();
     this.motes();
 
-    this.composer = new EffectComposer(renderer);
+    // the picture is drawn into the composer's own buffer, which has no edge smoothing unless it
+    // is asked for: four samples a pixel keeps every plate edge and panel line clean
+    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.mobile ? 2 : 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // contact shadow where plates meet and overlap, so the armour reads as layered metal.
     // It is heavy, so it is off unless the address has ?ao=1.
