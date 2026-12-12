@@ -879,6 +879,112 @@ for s in (1, -1):
 
 
 # ---- one side: arm, leg, wing. Built once; the right side is the same build under a mirror. --
+def slab(name, yz, width, mat, parent, at=(0, 0, 0), yaw=0.0, inset=0.02, detail=True, round=0.02):
+    """Block cut from a side profile: `yz` is its outline seen from the side (y = front/back, z = up),
+    clockwise, `width` its size across. Built as two armour plates back to back, so both flanks get the
+    rolled edge and the panel line, and the join leaves a crisp centre line. `yaw` turns it about `at`."""
+    for sg in (1, -1):
+        pts = [(y, z) for y, z in yz] if sg > 0 else [(-y, z) for y, z in reversed(yz)]
+        ob = plate(name, pts, width / 2, mat, parent, rot=(0, 0, 90 * sg), inset=inset, detail=detail, round=round)
+        ob.data.transform(Matrix.Translation(at) @ Matrix.Rotation(R(yaw), 4, 'Z') @ ob.matrix_basis)
+        ob.matrix_basis = Matrix.Identity(4)
+
+
+FEET = str(arg('--feet', 'classic'))
+
+
+def boot(bt, style):
+    """The foot, hung on the ankle: ankle axis at the origin, ground at z = -0.31, toes toward -y."""
+    joint('Ankle', bt, (0, 0.02, 0), 0.105, 0.42)
+    if style == 'classic':
+        loft('Foot', [dict(z=-0.29, w=0.36, d=0.74, c=0.07, y=-0.11), dict(z=-0.14, w=0.33, d=0.62, c=0.08, y=-0.08), dict(z=0.0, w=0.26, d=0.36, c=0.07, y=0.02)], A, bt, bevel=0.016)
+        plate('Toe cap', [(-0.13, -0.05), (0.13, -0.05), (0.16, -0.27), (-0.16, -0.27)], 0.12, A2, bt, (0, -0.37, 0), (-28, 0, 0), inset=0.03)
+        box('Heel block', (0.26, 0.2, 0.26), A2, bt, (0, 0.24, -0.16), bevel=0.03)
+        box('Ankle guard', (0.3, 0.05, 0.16), A, bt, (0, -0.2, -0.02), (-18, 0, 0), bevel=0.012)
+        for sx in (-0.11, 0.11):
+            cyl('Heel piston', 0.016, 0.22, T, bt, (sx, 0.2, -0.05), seg=10, rot=(20, 0, 0), bevel=0.002)
+        box('Sole', (0.38, 0.78, 0.035), F, bt, (0, -0.11, -0.29), bevel=0.01)
+        marker(bt, (0, -0.405, -0.1), 0.05, 0.022, (-28, 0, 0))
+    elif style == 'striker':
+        boot_striker(bt)
+    elif style == 'talon':
+        boot_talon(bt)
+    elif style == 'bastion':
+        boot_bastion(bt)
+
+
+def boot_striker(bt):
+    """Sprinter's foot: a long low wedge that splits into two bladed toes, with a raked heel spur."""
+    box('Sole', (0.33, 0.62, 0.04), F, bt, (0, -0.1, -0.29), bevel=0.01)
+    slab('Foot', [(-0.16, 0.05), (0.2, 0.03), (0.29, -0.13), (0.23, -0.27), (-0.5, -0.27), (-0.52, -0.13)], 0.3, A, bt, inset=0.022)
+    for sx in (1, -1):
+        # two toes, each a blade with a bronze edge and a dark pad under it
+        slab('Toe blade', [(-0.78, -0.235), (-0.46, -0.07), (-0.4, -0.26), (-0.76, -0.28)], 0.135, A, bt, (sx * 0.088, 0, 0), yaw=-sx * 3, inset=0.016)
+        slab('Toe edge', [(-0.86, -0.275), (-0.77, -0.205), (-0.73, -0.24), (-0.74, -0.305), (-0.85, -0.305)], 0.14, T, bt, (sx * 0.088, 0, 0), yaw=-sx * 3, inset=0.01, detail=False, round=0.006)
+        box('Toe pad', (0.12, 0.3, 0.03), F, bt, (sx * 0.1, -0.58, -0.292), bevel=0.006)
+        seam(bt, [(sx * 0.156, 0.16, -0.19), (sx * 0.156, -0.42, -0.19)], width=0.014, depth=0.01)
+        plate('Ankle fin', [(-0.1, 0.13), (0.12, 0.16), (0.2, 0.02), (0.08, -0.12), (-0.12, -0.08)], 0.035, A2, bt, (sx * 0.2, 0.03, 0.0), (0, 0, sx * 90), inset=0.012, bevel=0.006)
+        cyl('Heel piston', 0.014, 0.26, T, bt, (sx * 0.07, 0.25, -0.02), seg=10, rot=(-24, 0, 0), bevel=0.002)
+    # chevron plate on the instep, pointing at the toes
+    plate('Instep plate', [(-0.1, 0.17), (0.1, 0.17), (0.125, -0.06), (0.0, -0.2), (-0.125, -0.06)], 0.03, A2, bt, (0, -0.335, -0.04), (-64, 0, 0), inset=0.012)
+    box('Instep stripe', (0.16, 0.012, 0.016), T, bt, (0, -0.215, 0.035), (-64, 0, 0), bevel=0.002)
+    plate('Ankle guard', [(-0.14, 0.12), (0.14, 0.12), (0.16, -0.02), (0.0, -0.13), (-0.16, -0.02)], 0.045, A, bt, (0, -0.17, 0.05), (-20, 0, 0), inset=0.016)
+    slab('Heel spur', [(0.2, -0.03), (0.5, -0.2), (0.47, -0.3), (0.26, -0.27)], 0.15, A2, bt, inset=0.016)
+    slab('Heel edge', [(0.44, -0.2), (0.545, -0.255), (0.53, -0.305), (0.45, -0.305)], 0.155, T, bt, inset=0.01, detail=False, round=0.006)
+    marker(bt, (0, -0.47, -0.092), 0.05, 0.02, (-64, 0, 0))
+
+
+def boot_talon(bt):
+    """Raptor foot: three armoured claws in front and one behind, open frame and pistons between them."""
+    slab('Foot', [(-0.2, 0.03), (0.15, 0.03), (0.2, -0.17), (-0.26, -0.19)], 0.24, F, bt, inset=0.016)
+    cyl('Toe axle', 0.05, 0.5, T, bt, (0, -0.25, -0.17), 'x', seg=28, bevel=0.006)
+    cyl('Toe axle inner', 0.03, 0.54, F, bt, (0, -0.25, -0.17), 'x', seg=20, bevel=0.004)
+    for sx, yaw, ln in ((0, 0, 1.0), (1, -17, 0.86), (-1, 17, 0.86)):
+        at = (sx * 0.17, -0.25, 0)
+        slab('Claw', [(-0.42 * ln, -0.19), (-0.02, -0.06), (0.03, -0.24), (-0.4 * ln, -0.29)], 0.13, A, bt, at, yaw, inset=0.016)
+        slab('Claw plate', [(-0.37 * ln, -0.15), (-0.1, -0.035), (-0.08, -0.09), (-0.36 * ln, -0.19)], 0.085, A2, bt, at, yaw, inset=0.008, detail=False, round=0.008)
+        slab('Claw tip', [(-0.6 * ln, -0.305), (-0.42 * ln, -0.155), (-0.38 * ln, -0.19), (-0.39 * ln, -0.305)], 0.1, T, bt, at, yaw, inset=0.012, detail=False, round=0.005)
+        slab('Claw pad', [(-0.39 * ln, -0.28), (0.0, -0.25), (0.0, -0.305), (-0.39 * ln, -0.305)], 0.1, F, bt, at, yaw, inset=0.006, detail=False, round=0.006)
+    for sx in (1, -1):
+        cyl('Toe piston', 0.014, 0.3, T, bt, (sx * 0.075, -0.2, -0.06), seg=10, rot=(62, 0, 0), bevel=0.002)
+        plate('Ankle fin', [(-0.12, 0.12), (0.1, 0.15), (0.16, 0.0), (0.02, -0.15), (-0.13, -0.06)], 0.035, A, bt, (sx * 0.2, 0.03, 0.0), (0, 0, sx * 90), inset=0.012, bevel=0.006)
+        seam(bt, [(sx * 0.126, 0.1, -0.1), (sx * 0.126, -0.18, -0.11)], width=0.014, depth=0.01)
+    plate('Ankle guard', [(-0.13, 0.12), (0.13, 0.12), (0.16, -0.03), (0.0, -0.15), (-0.16, -0.03)], 0.05, A, bt, (0, -0.17, 0.05), (-22, 0, 0), inset=0.016)
+    # the rear claw
+    slab('Heel claw', [(0.12, -0.02), (0.44, -0.17), (0.42, -0.27), (0.16, -0.2)], 0.14, A, bt, inset=0.016)
+    slab('Heel claw tip', [(0.38, -0.17), (0.56, -0.305), (0.38, -0.305)], 0.105, T, bt, inset=0.012, detail=False, round=0.005)
+    cyl('Heel piston', 0.014, 0.26, T, bt, (0, 0.24, -0.0), seg=10, rot=(-30, 0, 0), bevel=0.002)
+    marker(bt, (0, -0.245, 0.02), 0.05, 0.02, (-22, 0, 0))
+
+
+def boot_bastion(bt):
+    """Armoured flight boot: layered plates over a treaded sole, a capped toe and two heel thrusters."""
+    box('Sole', (0.37, 0.86, 0.05), F, bt, (0, -0.14, -0.285), bevel=0.012)
+    for k in range(6):
+        box('Tread', (0.41, 0.07, 0.045), F, bt, (0, -0.5 + k * 0.145, -0.288), bevel=0.004)
+    slab('Foot', [(-0.2, 0.06), (0.2, 0.06), (0.27, -0.08), (0.25, -0.255), (-0.5, -0.255), (-0.5, -0.1)], 0.32, A, bt, inset=0.022)
+    for sx in (1, -1):
+        # the toe is a prow of two raked plates meeting on a bronze keel
+        slab('Toe cap', [(-0.7, -0.2), (-0.46, -0.05), (-0.38, -0.06), (-0.38, -0.255), (-0.68, -0.255)], 0.17, A, bt, (sx * 0.092, 0, 0), yaw=sx * 5, inset=0.018)
+        box('Toe vent', (0.1, 0.012, 0.014), F, bt, (sx * 0.095, -0.565, -0.108), (-58, 0, 0), bevel=0.002)
+        box('Toe vent', (0.1, 0.012, 0.014), F, bt, (sx * 0.095, -0.6, -0.13), (-58, 0, 0), bevel=0.002)
+    slab('Toe keel', [(-0.715, -0.2), (-0.47, -0.035), (-0.43, -0.05), (-0.69, -0.255), (-0.715, -0.255)], 0.036, T, bt, inset=0.008, detail=False, round=0.006)
+    plate('Instep plate', [(-0.12, 0.14), (0.12, 0.14), (0.14, -0.1), (-0.14, -0.1)], 0.03, A2, bt, (0, -0.33, -0.035), (-62, 0, 0), inset=0.012)
+    for k in range(3):
+        box('Instep vent', (0.16, 0.012, 0.014), F, bt, (0, -0.3 - k * 0.035, 0.012 - k * 0.019), (-62, 0, 0), bevel=0.002)
+    plate('Ankle guard', [(-0.15, 0.13), (0.15, 0.13), (0.17, -0.02), (0.1, -0.1), (-0.1, -0.1), (-0.17, -0.02)], 0.05, A, bt, (0, -0.18, 0.06), (-16, 0, 0), inset=0.016)
+    for sx in (1, -1):
+        plate('Side plate', [(-0.3, 0.02), (0.16, 0.06), (0.24, -0.06), (0.2, -0.19), (-0.34, -0.19)], 0.028, A2, bt, (sx * 0.16, 0, -0.03), (0, 0, sx * 90), inset=0.01, bevel=0.006)
+        seam(bt, [(sx * 0.164, 0.24, -0.238), (sx * 0.164, -0.48, -0.238)], width=0.014, depth=0.012)
+        # heel thrusters: bronze bell, dark throat, a lit core
+        cyl('Heel thruster', 0.062, 0.2, T, bt, (sx * 0.085, 0.32, -0.15), 'y', seg=28, r2=0.05, bevel=0.006)
+        cyl('Thruster throat', 0.046, 0.21, F, bt, (sx * 0.085, 0.325, -0.15), 'y', seg=24, bevel=0)
+        cyl('Thruster light', 0.03, 0.012, G, bt, (sx * 0.085, 0.432, -0.15), 'y', seg=20, bevel=0)
+        cyl('Heel piston', 0.014, 0.2, T, bt, (sx * 0.1, 0.23, 0.0), seg=10, rot=(-18, 0, 0), bevel=0.002)
+    box('Heel block', (0.3, 0.12, 0.1), A2, bt, (0, 0.3, -0.045), bevel=0.02)
+    marker(bt, (0, -0.225, 0.075), 0.06, 0.02, (-16, 0, 0))
+
+
 def build_side(tag, mirror):
     side_c = empty('chest_side_' + tag, chest, mirror=mirror)
     side_p = empty('pelvis_side_' + tag, pelvis, mirror=mirror)
@@ -1004,15 +1110,7 @@ def build_side(tag, mirror):
 
     # boot
     bt = empty('boot_' + tag, kn, (0, 0, -1.35), (0, 7.5, 0))
-    joint('Ankle', bt, (0, 0.02, 0), 0.105, 0.42)
-    loft('Foot', [dict(z=-0.29, w=0.36, d=0.74, c=0.07, y=-0.11), dict(z=-0.14, w=0.33, d=0.62, c=0.08, y=-0.08), dict(z=0.0, w=0.26, d=0.36, c=0.07, y=0.02)], A, bt, bevel=0.016)
-    plate('Toe cap', [(-0.13, -0.05), (0.13, -0.05), (0.16, -0.27), (-0.16, -0.27)], 0.12, A2, bt, (0, -0.37, 0), (-28, 0, 0), inset=0.03)
-    box('Heel block', (0.26, 0.2, 0.26), A2, bt, (0, 0.24, -0.16), bevel=0.03)
-    box('Ankle guard', (0.3, 0.05, 0.16), A, bt, (0, -0.2, -0.02), (-18, 0, 0), bevel=0.012)
-    for sx in (-0.11, 0.11):
-        cyl('Heel piston', 0.016, 0.22, T, bt, (sx, 0.2, -0.05), seg=10, rot=(20, 0, 0), bevel=0.002)
-    box('Sole', (0.38, 0.78, 0.035), F, bt, (0, -0.11, -0.29), bevel=0.01)
-    marker(bt, (0, -0.405, -0.1), 0.05, 0.022, (-28, 0, 0))
+    boot(bt, FEET)
 
     # engine pod: folded away at the hip while he stands; in the starship it closes over the leg
     # as an engine nacelle with an intake ring in front and a tail fin on top
@@ -1248,6 +1346,9 @@ VIEWS = {
     'face34': ((1.25, -1.6, 4.76), (0, 0, 4.6), 85),
     'faceback': ((-1.3, 1.5, 5.0), (0, 0, 4.62), 85),
     'eyes': ((0, -1.2, 4.66), (0, 0, 4.62), 135),
+    'feet': ((3.1, -5.3, 1.5), (0.12, -0.3, 0.3), 85),
+    'feetside': ((6.0, -0.6, 0.5), (0, -0.15, 0.45), 120),
+    'legs': ((2.4, -7.0, 1.3), (0, 0, 1.1), 85),
 }
 loc, tgt, lens = VIEWS[CAM]
 cam.location = loc
@@ -1262,7 +1363,7 @@ scene.camera = cam
 scene.render.engine = 'CYCLES'
 scene.render.resolution_x = 1216
 scene.render.resolution_y = 1600
-if CAM.startswith('face') or CAM == 'eyes':
+if CAM.startswith('face') or CAM == 'eyes' or CAM.startswith('feet'):
     scene.render.resolution_x = scene.render.resolution_y = 1100
 scene.render.resolution_percentage = SCALE
 scene.render.image_settings.file_format = 'PNG'
@@ -1309,8 +1410,13 @@ except Exception as e:
     print('compositor not set:', e)
 
 os.makedirs(os.path.join(HERE, 'renders'), exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'kyvern_sentinel.blend'))
+if '--noblend' not in ARGV:
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'kyvern_sentinel.blend'))
 print('SAVED blend; objects:', len(bpy.data.objects))
+bpy.context.view_layer.update()
+for _o in bpy.data.objects:
+    if _o.name.startswith('boot_'):
+        print('BOOT', _o.name, tuple(round(v, 3) for v in _o.matrix_world.translation), tuple(round(v, 3) for v in _o.matrix_world.to_scale()))
 if '--norender' not in ARGV:
     scene.render.filepath = os.path.join(HERE, 'renders', NAME + '.png')
     bpy.ops.render.render(write_still=True)
