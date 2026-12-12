@@ -12,6 +12,7 @@ import { loadPartModels } from './framework/partmodels.js';
 import { buildSentinel, SECTIONS } from './sentinel/model.js';
 import { loadBlenderSentinel, buildFromBlender, blenderForms, useBakedShading } from './sentinel/blender.js';
 import { buildEffects } from './sentinel/effects.js';
+import { buildCore } from './sentinel/core.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
 import { buildAudio } from './sentinel/audio.js';
 import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, CHAPTERS, SPEC, ROUTES, KITS, formsForKit } from './sentinel/config.js';
@@ -51,6 +52,7 @@ const walker = new Walker(rig, forms);
 const behaviour = new Behaviour(forms);
 stage.scene.add(rig.root);
 const effects = buildEffects({ rig, stage, paint, forms, behaviour, kit });
+const reactor = buildCore({ rig, paint });
 const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit });
 if (gltf) useBakedShading(paint.mats, stage.scene);
 
@@ -635,6 +637,8 @@ function tick(real) {
   });
   model.reactor.scale.setScalar(1 + 0.06 * Math.sin(time * 3) + behaviour.surge * 0.25);
   paint.mats.core.emissiveIntensity = glowBase.core * behaviour.core;
+  // the reactor answers to the state, the turbo boosters, the engines and a change of form
+  reactor.update(dt, time, { drive: behaviour.core, boost: Math.max(walker.boost, walker.kick || 0, behaviour.cur.fire || 0), thrust: Math.min(1, Math.max(0, paint.mats.thrust.emissiveIntensity - 0.6) / 6), busy: forms.busy });
   paint.mats.glow.emissiveIntensity = glowBase.glow * behaviour.seam;
   paint.mats.thrust.emissiveIntensity = (p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0)) * (flying ? jet.thrust : 1) + behaviour.cur.beat * 1.2 + walker.boost * 4 + behaviour.cur.fire * 3;
   effects.update(dt, time);
@@ -646,7 +650,7 @@ function tick(real) {
   model.reactor.getWorldPosition(corePos);
   coreLight.position.copy(corePos).addScaledVector(tmp.set(0, 0, 1).applyQuaternion(rig.root.quaternion), 0.45);
   coreLight.color.copy(paint.mats.core.emissive);
-  coreLight.intensity = 1.6 * behaviour.core;
+  coreLight.intensity = 0.3 + 3 * reactor.power;
   paint.shared.uGrid.value = p.grid;
   stage.bloom.strength = 0.16 + 0.3 * p.grid;
   paint.update(real, corePos);
