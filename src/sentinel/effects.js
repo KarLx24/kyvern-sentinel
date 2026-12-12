@@ -28,7 +28,7 @@ function flameMesh() {
   return new THREE.Mesh(geo, mat);
 }
 
-export function buildEffects({ rig, stage, paint, forms, behaviour }) {
+export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
   const flames = [];
   const box = new THREE.Box3();
   const size = new THREE.Vector3();
@@ -58,7 +58,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
     addFlame(boot, new THREE.Vector3(centre.x, box.min.y + 0.03, centre.z - size.z * 0.12), new THREE.Vector3(0, -1, 0), size.x * 0.34, 1.5);
   }
   const chest = rig.get('chest');
-  if (chest) {
+  if (chest && kit !== 'boosters') { // with the boosters kit the big ignition boosters ride on his back instead
     box.setFromObject(chest.body);
     box.getSize(size);
     box.getCenter(centre);
@@ -286,7 +286,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
   };
 
   // rings of force: a flat ring that races outward and fades
-  const RINGS = 8;
+  const RINGS = 16;
   const ringGeo = new THREE.RingGeometry(0.94, 1, 64, 1);
   const rings = [];
   for (let i = 0; i < RINGS; i++) {
@@ -298,11 +298,12 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
     rings.push(m);
   }
   let nextRing = 0;
-  const ring = (at, size, seconds, flat) => {
+  const ring = (at, size, seconds, flat, facing) => {
     const m = rings[nextRing];
     nextRing = (nextRing + 1) % RINGS;
     m.position.copy(at);
     if (flat) m.rotation.set(-Math.PI / 2, 0, 0);
+    else if (facing) m.quaternion.copy(facing); // stands across the way he is flying
     else m.quaternion.copy(stage.camera.quaternion); // faces the camera
     m.userData = { life: seconds, max: seconds, size };
     m.material.color.copy(paint.mats.glow.emissive).lerp(hot, 0.35);
@@ -344,6 +345,15 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
   return {
     flames,
     spark,
+    ring,
+    grid,
+    // a hit with no sparks of its own: a flash of light and a camera shake
+    kick(at, shakeBy = 0.1, flashBy = 1) {
+      flash.position.copy(at);
+      flash.color.copy(paint.mats.glow.emissive).lerp(hot, 0.5);
+      flashLevel = Math.max(flashLevel, flashBy);
+      shake = Math.max(shake, shakeBy);
+    },
     ...fx,
     shake: () => shake,
     update(dt, time) {
@@ -453,6 +463,8 @@ export function buildEffects({ rig, stage, paint, forms, behaviour }) {
       // the floor grid shows in the light-line form, and under the jet so the ground is seen passing
       const g = Math.max(forms.params.grid * 0.6, fly * 0.4);
       grid.visible = g > 0.01;
+      grid.position.x = rig.root.position.x; // the lines are drawn from world position, so the sheet can follow him
+      grid.position.z = rig.root.position.z;
       grid.material.uniforms.uPower.value = g;
       grid.material.uniforms.uColor.value.copy(glow);
     },

@@ -10,11 +10,11 @@ Live: https://kyvern.sentinel.arklonlabs.com
 
 - **Click a part** and it comes apart to show the pieces it is made of. The camera does not move when you click.
 - **Sections** on the left open one group of parts (helm, core, torso, shoulders, arms, legs, boots, wings). **Teardown** takes every part apart; click it again for every piece.
-- **Form**: Sentinel (robot), Tron (armour goes dark and every edge lights up, on a light grid) and Fighter jet (he comes apart and rebuilds himself as a jet and flies a patrol circuit on his own, then flies back and lands). He lets go of his parts and locks them back as he changes.
+- **Form**: Sentinel (robot), Tron (armour goes dark and every edge lights up, on a light grid) and Fighter jet (he comes apart and rebuilds himself as a jet with two ignition boosters and flies a patrol route on his own, then flies back and lands). He lets go of his parts and locks them back as he changes.
 - **Wings**: Spread or Folded. Folded tucks them away behind his back. Spreading is staged: the arm swings up, then the blades slide out and fan open from the top.
 - **Colour line**: Obsidian is the locked design. Changing line sweeps the new paint across him.
-- **State**: Guard, Scan (head sweep with the visor beam), Combat (guard up, wings flared), Overdrive (reactor at full, wings beating) and Standby (powered down, wings stowed).
-- **Walk**: W A S D or the arrow keys (a touch pad shows on phones). In Fighter jet form the same keys fly him; drag to look round him while he flies, and double-click for the chase view again.
+- **State**: Guard, Scan (head sweep with the visor beam), Combat (guard up, wings flared), Overdrive (reactor at full, wings beating), Full Throttle (rocket racks up, guns, rockets and flares firing) and Standby (powered down, wings stowed). In Fighter jet form each state flies its own route: Guard a figure of eight, Scan search lanes, Combat crossing legs with barrel rolls, Overdrive long dashes with the ignition boosters lit and a speed boost on every leg, Full Throttle attack runs with every launcher firing.
+- **Walk**: W A S D or the arrow keys (a touch pad shows on phones). In Fighter jet form the same keys fly him: W/S speed, A/D turn, E/Q climb and dive, Shift lights the boosters and gives a speed boost, H hands the controls back to him. There is no edge to the sky. Drag to look round him while he flies, and double-click for the chase view again.
 - **Tour**: the chips under the title play short chapters. Drag to turn, scroll to zoom, double-click to reset.
 
 ## Run it
@@ -28,14 +28,14 @@ npm test         # checks the parts tree, teardown, forms, wings and tour
 
 It has to be served (not opened as a file) because it uses JavaScript modules. three.js is included in `vendor/`, so it works offline.
 
-Address options: `?line=vanguard`, `?form=vehicle`, `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`.
+Address options: `?line=vanguard`, `?form=vehicle`, `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?kit=wings|jet|boosters` (how the wings and the ignition boosters share the model, see `KITS` in `src/sentinel/config.js`).
 
 ## Driving him from Kyvern
 
 The page exposes `window.sentinel`:
 
 ```js
-sentinel.setState('combat')     // guard | scan | combat | overdrive | standby (the old idle, listening, thinking, speaking still work)
+sentinel.setState('combat')     // guard | scan | combat | overdrive | fullthrottle | standby (the old idle, listening, thinking, speaking still work)
 sentinel.setWings(false)        // fold; true spreads
 sentinel.setForm('vehicle')     // sentinel | tron | vehicle
 sentinel.setLine('cobalt')
@@ -43,6 +43,8 @@ sentinel.open('legs')           // a section, 'teardown' or 'overview'
 sentinel.openPart('thigh_l')
 sentinel.powerUp()
 ```
+
+The boosters and weapons announce what they do as `sentinel:fx` events on `window` (`detail.type`: `ignite`, `catch`, `boost`, `deploy`, `rocket`, `explode`, `fire-start`, `fire-stop`), for sound or anything else that wants to follow them.
 
 From another frame: `frame.contentWindow.postMessage({ sentinel: ['setState', 'scan'] }, '*')`.
 

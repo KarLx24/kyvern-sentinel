@@ -5,7 +5,7 @@ import { Rig } from '../src/framework/rig.js';
 import { Forms } from '../src/framework/forms.js';
 import { Tour } from '../src/framework/tour.js';
 import { buildSentinel, SECTIONS } from '../src/sentinel/model.js';
-import { ROLES, LINES, FORMS, STATES, CHAPTERS } from '../src/sentinel/config.js';
+import { ROLES, LINES, FORMS, STATES, CHAPTERS, ROUTES, KITS, formsForKit } from '../src/sentinel/config.js';
 
 const mats = Object.fromEntries(Object.keys(ROLES).map((r) => [r, new THREE.MeshStandardMaterial()]));
 const build = () => {
@@ -162,4 +162,28 @@ test('a form can put a part anywhere: its middle lands where the form says, mirr
   forms.set('sentinel');
   settle(rig, forms);
   assert.ok(rig.get('forearm_l').formOffset.length() < 1e-6);
+});
+
+test('every state flies a real route in jet form, and Full Throttle exists', () => {
+  assert.ok(STATES.fullthrottle && STATES.fullthrottle.fire === 1 && STATES.fullthrottle.jet.boost === 1);
+  assert.ok(STATES.overdrive.jet.burst, 'overdrive gets a speed boost on each leg');
+  for (const [id, st] of Object.entries(STATES)) {
+    const route = ROUTES[st.jet.route];
+    assert.ok(route && route.length >= 4, `${id} has a route`);
+    // a route is legs and turns, never one circle: its points must not all sit the same distance from the pad
+    const xs = route.map((p) => p[0]);
+    const zs = route.map((p) => p[1]);
+    assert.ok(Math.max(...xs) - Math.min(...xs) > 20 && Math.max(...zs) - Math.min(...zs) > 20, `${id} covers ground`);
+  }
+});
+
+test('kits decide where the feathered wings show', () => {
+  assert.equal(KITS.default, 'boosters');
+  assert.equal(formsForKit(FORMS, KITS.a).vehicle.scale.wingdrive, undefined);
+  const jet = formsForKit(FORMS, KITS.b);
+  assert.equal(jet.vehicle.scale.wingdrive, 0);
+  assert.equal(jet.sentinel.scale?.wingdrive, undefined);
+  const none = formsForKit(FORMS, KITS.c);
+  for (const id of Object.keys(FORMS)) assert.equal(none[id].scale.wingdrive, 0);
+  assert.ok(none.sentinel.scale.booster > 0 && none.vehicle.scale.booster === 1, 'boosters ride on his back and on the jet');
 });
