@@ -12,6 +12,10 @@ export class Hud {
     this.root = root;
     this.on = on;
     this.cfg = cfg;
+    // phones and tablets: a thumb stick instead of keys, and menus that open as sheets
+    const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    this.compact = window.matchMedia ? matchMedia('(max-width: 900px), (max-height: 540px)') : { matches: false };
+    root.classList.toggle('touch', !!touch);
     root.innerHTML = `
       <header class="top">
         <a class="brand" href="./portrait/" title="Open the portrait render"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5l4 6-4 16-4-16z"/><path d="M11 12L2 8l3 10 7 3zM21 12l9-4-3 10-7 3z"/></svg><b>KYVERN</b></a>
@@ -29,11 +33,11 @@ export class Hud {
       <div class="labels"></div>
       <div class="hover"></div>
       <aside class="partcard"></aside>
-      <div class="pad"><button data-pad="fwd:1" aria-label="Forward">▲</button><button data-pad="turn:1" aria-label="Turn left">◀</button><button data-pad="fwd:-1" aria-label="Back">▼</button><button data-pad="turn:-1" aria-label="Turn right">▶</button><button data-pad="climb:1" aria-label="Climb">⤒</button><button data-pad="climb:-1" aria-label="Dive">⤓</button><button data-pad="boost:1" aria-label="Turbo">TURBO</button></div>
+      <div class="pad"><div class="stick" role="slider" aria-label="Move and turn"><i></i></div><div class="padbtns"><button class="fly" data-pad="climb:1" aria-label="Climb">▲</button><button class="turbo" data-pad="boost:1" aria-label="Turbo">TURBO</button><button class="fly" data-pad="climb:-1" aria-label="Dive">▼</button></div></div>
       <div class="menus"></div>
       <footer class="dock"></footer>
       <div class="credit">${cfg.credit}</div>
-      <div class="hint">Drag to turn · scroll to zoom · click a part · WASD to walk · Shift turbo</div>`;
+      <div class="hint">${touch ? 'Drag to turn · pinch to zoom · tap a part · stick to move' : 'Drag to turn · scroll to zoom · click a part · WASD to walk · Shift turbo'}</div>`;
     const q = (s) => root.querySelector(s);
     this.prog = q('.prog');
     this.progBar = q('.prog i');
@@ -46,8 +50,23 @@ export class Hud {
     this.pool = [];
     // the dock wraps on narrow windows; everything above it follows its real height
     const dockEl = q('.dock');
-    const measure = () => root.style.setProperty('--dock-h', `${dockEl.offsetHeight}px`);
-    if (window.ResizeObserver) new ResizeObserver(measure).observe(dockEl);
+    // On small screens it also reports the clear space between the title block and the
+    // controls (on.insets), so the stage can frame the robot inside it.
+    const headEl = q('.head');
+    const measure = () => {
+      root.style.setProperty('--dock-h', `${dockEl.offsetHeight}px`);
+      if (!on.insets) return;
+      const host = root.getBoundingClientRect();
+      const headBottom = headEl.getBoundingClientRect().bottom - host.top;
+      root.style.setProperty('--head-b', `${Math.round(headBottom)}px`);
+      if (this.compact.matches && host.height) on.insets(Math.max(0, headBottom), Math.max(0, host.bottom - dockEl.getBoundingClientRect().top));
+      else on.insets(0, 0);
+    };
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(measure);
+      for (const e of [dockEl, headEl]) ro.observe(e);
+    }
+    window.addEventListener('resize', measure);
     requestAnimationFrame(measure);
 
     // data plate along the top: fixed facts first, then what he is doing right now
@@ -119,6 +138,13 @@ export class Hud {
     };
     const sw = (l) => `<i class="sw" style="--a:${l.swatch[0]};--b:${l.swatch[1]};--c:${l.swatch[2]}"></i>`;
 
+    // on small screens the list of sections moves into the dock as its own menu
+    this.partOpts = {};
+    const mParts = menuButton('parts', 'Parts');
+    this.menuButtons.parts.b.classList.add('only-compact');
+    this.partNames = { overview: 'Overview', teardown: 'Teardown', ...Object.fromEntries(cfg.sections.map((s) => [s.id, s.label])) };
+    for (const [id, label] of Object.entries(this.partNames)) this.partOpts[id] = option(mParts, label, () => on.section(id), id === 'teardown' ? 'Tap again for every piece' : '');
+
     this.formOpts = {};
     const mForm = menuButton('form', 'Form');
     for (const [id, f] of Object.entries(cfg.forms)) this.formOpts[id] = option(mForm, f.label, () => on.form(id), f.caption);
@@ -160,7 +186,49 @@ export class Hud {
     window.addEventListener('keydown', (e) => e.key === 'Escape' && this.toggleMenu(null));
     window.addEventListener('resize', () => this.toggleMenu(null));
 
-    // touch pad
+    // the open part's card has its own close button on small screens
+    this.partcard.addEventListener('click', (e) => e.target.closest('.x') && on.section('overview'));
+    // the hint fades once the page has been touched
+    window.addEventListener('pointerdown', () => root.classList.add('used'), { once: true });
+
+    // thumb stick: push up and down to move, left and right to turn
+    const stick = q('.stick');
+    const knob = stick.firstElementChild;
+    let stickId = null;
+    const steer = (e) => {
+      const r = stick.getBoundingClientRect();
+      const reach = r.width / 2 - 14;
+      let x = (e.clientX - r.left - r.width / 2) / reach;
+      let y = (e.clientY - r.top - r.height / 2) / reach;
+      const len = Math.hypot(x, y);
+      if (len > 1) (x /= len), (y /= len);
+      knob.style.transform = `translate(${(x * reach).toFixed(1)}px, ${(y * reach).toFixed(1)}px)`;
+      const dead = (v) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82);
+      on.pad('fwd', -dead(y));
+      on.pad('turn', -dead(x));
+    };
+    const letGo = (e) => {
+      if (e.pointerId !== stickId) return;
+      stickId = null;
+      stick.classList.remove('on');
+      knob.style.transform = '';
+      on.pad('fwd', 0);
+      on.pad('turn', 0);
+    };
+    stick.addEventListener('pointerdown', (e) => {
+      if (stickId != null) return;
+      e.preventDefault();
+      stickId = e.pointerId;
+      try {
+        stick.setPointerCapture(stickId);
+      } catch {}
+      stick.classList.add('on');
+      steer(e);
+    });
+    stick.addEventListener('pointermove', (e) => e.pointerId === stickId && steer(e));
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(ev, letGo);
+
+    // hold buttons: turbo, and climb and dive while he flies
     for (const b of root.querySelectorAll('[data-pad]')) {
       const [axis, v] = b.dataset.pad.split(':');
       const set = (x) => (e) => {
@@ -222,6 +290,15 @@ export class Hud {
 
   setSection(id) {
     this.pick(this.sectionRows, id);
+    this.pick(this.partOpts, id);
+    this.menuButtons.parts.cur.textContent = this.partNames[id] || 'Overview';
+  }
+
+  // true while he is in the air: the touch controls show climb and dive
+  setFlying(on) {
+    if (this._fly === on) return;
+    this._fly = on;
+    this.root.classList.toggle('flying', on);
   }
 
   setChapter(id) {
@@ -260,7 +337,7 @@ export class Hud {
       this.partcard.classList.remove('on');
       return;
     }
-    this.partcard.innerHTML = `<label>${part.sectionLabel || ''}</label><h2>${part.label}</h2><p>${part.note}</p><ol>${part.pieces.map((n) => `<li>${n}</li>`).join('')}</ol>`;
+    this.partcard.innerHTML = `<button class="x" aria-label="Close">✕</button><label>${part.sectionLabel || ''}</label><h2>${part.label}</h2><p>${part.note}</p><ol>${part.pieces.map((n) => `<li>${n}</li>`).join('')}</ol>`;
     this.partcard.classList.add('on');
   }
 

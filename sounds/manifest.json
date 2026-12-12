@@ -1,0 +1,106 @@
+{
+ "afterburner_loop": {
+  "loop": [
+   0.1,
+   4.2
+  ],
+  "seconds": 4.5
+ },
+ "assemble": {
+  "seconds": 1.77
+ },
+ "footstep": {
+  "seconds": 0.8
+ },
+ "jet_loop": {
+  "loop": [
+   0.1,
+   5.2
+  ],
+  "seconds": 5.5
+ },
+ "lock": {
+  "seconds": 0.16
+ },
+ "paint": {
+  "seconds": 1.33
+ },
+ "panel_open": {
+  "seconds": 1.46
+ },
+ "reactor_loop": {
+  "loop": [
+   0.1,
+   5.2
+  ],
+  "seconds": 5.5
+ },
+ "rocket_volley": {
+  "seconds": 2.67
+ },
+ "servo": {
+  "seconds": 1.2
+ },
+ "sonic_boom": {
+  "seconds": 2.44
+ },
+ "state_combat": {
+  "seconds": 1.81
+ },
+ "state_fullthrottle": {
+  "seconds": 4.0
+ },
+ "state_guard": {
+  "seconds": 0.83
+ },
+ "state_overdrive": {
+  "seconds": 2.97
+ },
+ "state_scan": {
+  "seconds": 2.48
+ },
+ "state_standby": {
+  "seconds": 2.97
+ },
+ "takeoff": {
+  "seconds": 2.78
+ },
+ "teardown": {
+  "seconds": 2.81
+ },
+ "transform_bed": {
+  "loop": [
+   0.1,
+   9.2
+  ],
+  "seconds": 9.5
+ },
+ "transform_end": {
+  "seconds": 1.17
+ },
+ "transform_start": {
+  "seconds": 1.69
+ },
+ "turbo_ignite": {
+  "seconds": 1.88
+ },
+ "ui_click": {
+  "seconds": 0.09
+ },
+ "ui_open": {
+  "seconds": 0.4
+ },
+ "wind_loop": {
+  "loop": [
+   0.1,
+   5.2
+  ],
+  "seconds": 5.5
+ },
+ "wings_fold": {
+  "seconds": 1.15
+ },
+ "wings_open": {
+  "seconds": 1.49
+ }
+}

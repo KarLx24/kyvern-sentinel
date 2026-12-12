@@ -13,6 +13,7 @@ import { buildSentinel, SECTIONS } from './sentinel/model.js';
 import { loadBlenderSentinel, buildFromBlender, blenderForms, useBakedShading } from './sentinel/blender.js';
 import { buildEffects } from './sentinel/effects.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
+import { buildAudio } from './sentinel/audio.js';
 import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, CHAPTERS, SPEC, ROUTES, KITS, formsForKit } from './sentinel/config.js';
 
 const query = new URLSearchParams(location.search);
@@ -67,6 +68,7 @@ const app = {
   caption: null,
   wings: query.get('wings') !== 'folded',
 };
+if (!winged) delete app.wings; // no feathered wings: nothing to spread, fold or play a wing sound for
 let wingVel = 0; // how fast the wings are moving, so they ease in and out and can turn round mid-way
 let homing = false; // true while he flies himself back to the pad
 let cine = null; // the camera move while he transforms
@@ -111,6 +113,7 @@ const hud = new Hud(
     },
     home: () => stage.home(),
     pad: (axis, v) => (walker.pad[axis] = v),
+    insets: (top, bottom) => stage.setInsets(top, bottom),
   },
 );
 if (query.get('hud') === '0') document.body.classList.add('bare');
@@ -182,12 +185,17 @@ const api = {
   },
   // true spreads the wings, false folds them away behind his back
   setWings(open) {
+    if (!winged) return;
     app.wings = !!open;
     hud.setWings(app.wings);
     if (app.wings) behaviour.surge = Math.max(behaviour.surge, 0.6);
   },
   powerUp() {
     behaviour.surge = 1;
+  },
+  // true plays the sound effects, false mutes them (the visitor's choice is remembered)
+  setSound(on) {
+    audio.setMuted(!on);
   },
   walk(fwd = 0, turn = 0) {
     walker.pad.fwd = fwd;
@@ -303,8 +311,16 @@ function partAt(e) {
   return hit ? hit.object.userData : null;
 }
 canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
+let lastTap = 0; // touch screens: when the last tap landed, to spot a double tap
+let lastTouch = 0;
 canvas.addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 500) return;
+  const touch = e.pointerType === 'touch';
+  if (touch) lastTouch = performance.now();
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (touch ? 12 : 6) || performance.now() - down.t > 500) return;
+  if (touch) {
+    if (lastTouch - lastTap < 350) lookHome();
+    lastTap = lastTouch - lastTap < 350 ? 0 : lastTouch;
+  }
   const hit = partAt(e);
   tour.stop();
   if (!hit) openThing('overview');
@@ -325,11 +341,13 @@ window.addEventListener('keydown', (e) => {
   camFree = false;
   pilot.route = null;
 });
-canvas.addEventListener('dblclick', () => {
-  // in the vehicle form a double-click hands the camera back to the chase view
+// in the vehicle form a double-click (or double tap) hands the camera back to the chase view
+function lookHome() {
   if (forms.current === 'vehicle' && camFree) camFree = false;
   else stage.home();
-});
+}
+// a double tap is handled above; some phones also send a dblclick for it, which must not count twice
+canvas.addEventListener('dblclick', () => performance.now() - lastTouch > 700 && lookHome());
 // dragging or zooming while he transforms or flies frees the camera, so you can look round him
 const takeCamera = () => {
   if (forms.current === 'vehicle' || forms.busy) camFree = true;
@@ -411,7 +429,8 @@ function labels(dt) {
       if (!side.length) continue;
       // one straight column of names per side, just outside the outermost part on that side
       const edge = dir < 0 ? Math.min(...side.map((it) => it.ax)) : Math.max(...side.map((it) => it.ax));
-      const col = Math.max(wide ? 330 : 96, Math.min(W - (wide ? 330 : 96), edge + dir * 56));
+      const margin = wide ? 330 : Math.min(124, W * 0.3); // room for the longest name on a phone
+      const col = Math.max(margin, Math.min(W - margin, edge + dir * 56));
       const gap = Math.min(22, Math.max(15, (bottom - top) / side.length));
       let last = -Infinity;
       for (const it of side) {
@@ -474,6 +493,8 @@ const bankE = new THREE.Euler();
 const glowBase = { glow: ROLES.glow.glow, core: ROLES.core.glow };
 let time = 0;
 const manual = query.get('manual') === '1'; // frames are advanced by sentinel.step(), for captures
+const audio = buildAudio({ app, forms, walker, behaviour, paint, effects, hud, query, manual });
+api.sound = audio;
 function frame() {
   tick(Math.min(0.05, clock.getDelta()));
   if (!manual) requestAnimationFrame(frame);
@@ -650,10 +671,12 @@ function tick(real) {
     else caption = [`${FORMS[forms.current].label} form`, flying ? `${st.label}: ${jet.note.toLowerCase()} · W/A/S/D to take the controls` : `${FORMS[forms.current].caption} · ${st.label}: ${st.note.toLowerCase()}`];
   }
   hud.setCaption(caption[0], caption[1]);
+  hud.setFlying(flying);
   labels(real);
   if (hovered && !walker.moving) hud.setHover(app.openPart === hovered.hit.part ? hovered.hit.sub.name : hovered.hit.part.label, hovered.x, hovered.y);
   else hud.setHover(null);
   telemetry(real);
+  audio.update(real);
 
   // camera shake from the transformation hits: nudge the camera for this frame only
   const sh = effects.shake();
