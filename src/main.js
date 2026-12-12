@@ -14,7 +14,7 @@ import { loadBlenderSentinel, buildFromBlender, blenderForms, useBakedShading } 
 import { buildEffects } from './sentinel/effects.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
 import { buildAudio } from './sentinel/audio.js';
-import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, CHAPTERS, SPEC, ROUTES, KITS, formsForKit } from './sentinel/config.js';
+import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, formsForKit } from './sentinel/config.js';
 
 const query = new URLSearchParams(location.search);
 const pick = (key, table, fallback) => (table[query.get(key)] ? query.get(key) : fallback);
@@ -54,11 +54,6 @@ const effects = buildEffects({ rig, stage, paint, forms, behaviour, kit });
 const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit });
 if (gltf) useBakedShading(paint.mats, stage.scene);
 
-const chapters = CHAPTERS.map((c) => (!winged && c.section === 'wings' ? { ...c, id: 'boosters', section: 'boosters' } : c)).map((c) => {
-  const s = sections.find((x) => x.id === c.section);
-  return { ...c, label: c.label || s.label, lines: c.lines || s.lines, view: c.view || s.view };
-});
-
 const app = {
   state: pick('state', STATES, STATE_ALIAS[query.get('state')] || 'guard'),
   speed: 1,
@@ -67,7 +62,9 @@ const app = {
   teardownLevel: 0,
   caption: null,
   wings: query.get('wings') !== 'folded',
+  tourStep: null, // the step of the guided disassembly being shown
 };
+let tourWait = false; // the tour was asked for while he was a jet: it starts once he is back on his feet
 if (!winged) delete app.wings; // no feathered wings: nothing to spread, fold or play a wing sound for
 let wingVel = 0; // how fast the wings are moving, so they ease in and out and can turn round mid-way
 let homing = false; // true while he flies himself back to the pad
@@ -100,7 +97,8 @@ const hud = new Hud(
     speeds: SPEEDS,
   },
   {
-    tourAll: () => (tour.active ? tour.stop() : tour.playAll()),
+    tourAll: () => (tour.active || tourWait ? tourStop() : tourStart()),
+    tour: (what) => (what === 'prev' ? tour.prev() : what === 'toggle' ? tour.toggle() : tour.next()),
     section: (id) => api.open(id === app.section && id !== 'teardown' ? 'overview' : id),
     form: (id) => api.setForm(id),
     line: (id) => api.setLine(id),
@@ -113,7 +111,7 @@ const hud = new Hud(
     },
     home: () => stage.home(),
     pad: (axis, v) => (walker.pad[axis] = v),
-    insets: (top, bottom) => stage.setInsets(top, bottom),
+    insets: (top, bottom, left) => stage.setInsets(top, bottom, left),
   },
 );
 if (query.get('hud') === '0') document.body.classList.add('bare');
@@ -123,22 +121,23 @@ if (!winged) hud.menuButtons.wings.b.style.display = 'none'; // no feathered win
 const api = {
   // 'overview', 'teardown', a section id or a part id
   open(id) {
-    tour.stop();
+    tourStop();
     openThing(id);
   },
   openPart(id) {
-    tour.stop();
+    tourStop();
     showPart(id);
   },
   close() {
     api.open('overview');
   },
   teardown(level = 1) {
-    tour.stop();
+    tourStop();
     showTeardown(level > 1 ? 2 : 1);
   },
   setForm(id) {
     if (!FORMS[id]) return;
+    if (tour.active) tourStop(); // he is put back together before he changes
     if (forms.set(id)) {
       camFree = false;
       rig.closeAll();
@@ -179,9 +178,13 @@ const api = {
     app.state = id;
     hud.setState(id);
   },
+  // the guided disassembly: no argument plays it from the start, a part name ('helm', 'booster',
+  // 'all') jumps to that step, and 'next', 'prev', 'toggle' and 'stop' drive it
   tour(id) {
-    if (id) tour.play(id);
-    else tour.playAll();
+    if (id === 'stop') tourStop();
+    else if (id === 'next' || id === 'prev' || id === 'toggle') tour[id]();
+    else if (id) tour.play(id);
+    else tourStart();
   },
   // true spreads the wings, false folds them away behind his back
   setWings(open) {
@@ -262,38 +265,87 @@ function showPart(id) {
   if (id === 'core') behaviour.surge = 1;
 }
 
-// ---- tour ------------------------------------------------------------------------------
-const tour = new Tour(chapters, {
-  begin(ch) {
-    hud.setChapter(ch.id);
-    if (ch.view) stage.view(ch.view[0] + walker.heading, ch.view[1]);
-    if (ch.teardown) {
-      showTeardown(1);
-      stage.spin = (Math.PI * 2 * (330 / 360)) / (ch.seconds - 1);
-      stage.goal = null;
-    } else if (ch.section) openThing(ch.section);
-    else openThing('overview');
-    if (ch.form) api.setForm(ch.form);
-    if (ch.surge) behaviour.surge = 1;
-    app.caption = [`Tour · ${ch.label}`, ''];
+// ---- tour: he comes apart one part at a time, and each part gets its card ---------------------
+const twins = (list) => list.filter((p) => !p.stowed && (winged || !/^(wingdrive|blades)_/.test(p.id)));
+const kindOf = (p) => p.id.replace(/_[lr]$/, '');
+function tourSteps() {
+  const all = twins([...rig.parts.values()]);
+  const listed = new Set(TOUR.map((t) => t.part));
+  // a part the list does not know still comes off, first, described by its own note
+  const extra = [...new Set(all.map(kindOf))].filter((k) => !listed.has(k)).map((part) => ({ part }));
+  const steps = [];
+  for (const t of [...extra, ...TOUR]) {
+    const parts = all.filter((p) => kindOf(p) === t.part);
+    if (!parts.length) continue;
+    const s = rig.sections.get(parts[0].section);
+    steps.push({
+      id: t.part,
+      label: t.label || parts[0].label.replace(/ [LR]$/, ''),
+      job: t.job || '',
+      note: parts[0].note,
+      pieces: parts[0].subs.map((x) => x.name),
+      parts,
+      view: t.view || (s && s.view),
+      surge: t.surge,
+      seconds: TOUR_SECONDS,
+    });
+  }
+  steps.push({ id: 'all', label: 'Every part apart', all: true, parts: all, pieces: [], seconds: 14, view: [0.5, 0.14],
+    job: 'Every part he wears, each split at its own joint. Drag to look round him, or tap any part to read about it again.', note: 'Rebuild puts him back together.' });
+  return steps;
+}
+const tour = new Tour(tourSteps(), {
+  show(step, i, n, t) {
+    const fresh = app.tourStep !== step;
+    app.tourStep = step;
+    app.teardownLevel = 0;
+    // everything up to this step is off him; everything after it is still on (or goes back on)
+    const off = new Set();
+    for (const s of t.steps.slice(0, i + 1)) for (const p of s.parts) off.add(p);
+    for (const p of rig.parts.values()) {
+      p.subTarget = 0;
+      p.sepTarget = off.has(p) ? 1 : 0;
+    }
+    if (app.section !== 'overview' || app.openPart) setOpen('overview', null);
+    hud.setChapter(step.id);
+    hud.showStep({ index: i, total: n, label: step.label, job: step.job, note: step.note, pieces: step.pieces, count: step.all ? 0 : step.parts.length, playing: t.playing });
+    app.caption = ['Disassembly', `Step ${i + 1} of ${n} · ${step.label}`];
+    if (!fresh) return;
+    // the camera turns to face the part. It never zooms in on it.
+    if (step.view) stage.view(step.view[0] + walker.heading, step.view[1]);
+    stage.spin = step.all ? 0.32 : 0;
+    if (step.all) stage.goal = null;
+    if (step.surge) behaviour.surge = 1;
+    audio.play('panel_open', { gain: 0.7, jitter: 0.06 });
+    audio.play('servo', { gain: 0.4, rate: 0.9 });
+    // a spark at each joint as it lets go
+    if (!step.all) for (const p of step.parts) effects.lock(p.pivot.getWorldPosition(new THREE.Vector3()));
   },
-  line(ch, i) {
-    app.caption = [`Tour · ${ch.label}`, ch.lines[i]];
-  },
-  end(ch, more) {
+  end() {
+    app.tourStep = null;
+    app.caption = null;
     hud.setChapter(null);
     stage.spin = 0;
-    if (ch.form) api.setForm('sentinel');
-    app.caption = null;
-    if (!more) {
-      openThing('overview');
-      stage.home();
-    }
+    rig.closeAll();
+    setOpen('overview', null);
+    stage.home();
+    audio.play('assemble', { gain: 0.8 });
   },
   progress: (k) => hud.setProgress(k),
 });
-walker.onStart = () => {
+function tourStart() {
+  if (forms.current === 'vehicle') api.setForm('sentinel'); // never taken apart half way through a change
+  openThing('overview');
+  tourWait = true;
+  hud.setChapter('wait');
+}
+function tourStop() {
+  if (tourWait) hud.setChapter(null);
+  tourWait = false;
   tour.stop();
+}
+walker.onStart = () => {
+  tourStop();
   homing = false;
   if (rig.isOpen()) openThing('overview');
 };
@@ -322,7 +374,12 @@ canvas.addEventListener('pointerup', (e) => {
     lastTap = lastTouch - lastTap < 350 ? 0 : lastTouch;
   }
   const hit = partAt(e);
-  tour.stop();
+  if (tour.active) {
+    // in the tour a tap on a part turns to its step and holds there; a tap on nothing does nothing
+    if (hit) tour.play(tour.steps.find((s) => !s.all && s.parts.includes(hit.part))?.id);
+    return;
+  }
+  tourStop();
   if (!hit) openThing('overview');
   else if (app.openPart === hit.part) openThing('overview');
   else showPart(hit.part.id);
@@ -403,6 +460,7 @@ function labels(dt) {
   };
   for (const p of rig.parts.values()) {
     if (!winged && /^(wingdrive|blades)_/.test(p.id)) continue; // the feathered wings are not fitted
+    if (app.tourStep && !app.tourStep.all && !app.tourStep.parts.includes(p)) continue; // the tour names one part at a time
     if (!p.pivot.visible) continue; // folded away in this form (the jet's nose and engine pods while he stands)
     // the pieces of a part are only named when that one part is open, never in a full teardown
     if (p === app.openPart && p.sub > 0.05) {
@@ -590,6 +648,11 @@ function tick(real) {
   walker.update(dt, flying);
   behaviour.update(dt, st, flying ? 0.3 : 1);
   forms.update(dt);
+  if (tourWait && !forms.busy && !homing) {
+    tourWait = false;
+    tour.playAll();
+  }
+  tour.update(dt);
   // each part that locks into place during a bursting change gives a seam flash and a spray of sparks
   for (const part of forms.locks) {
     behaviour.surge = Math.max(behaviour.surge, 0.6);
@@ -652,7 +715,7 @@ function tick(real) {
   paint.update(real, corePos);
   // a full teardown is taller and wider than the robot, so the camera gives it room.
   // Opening a single part or section never moves the camera.
-  stage.reach = 1 + 0.55 * Math.min(1, rig.lift / 1.1) * (app.section === 'teardown' ? 1 : 0);
+  stage.reach = 1 + 0.55 * Math.min(1, rig.lift / 1.1) * (app.section === 'teardown' || app.tourStep ? 1 : 0);
   stage.update(real, focus);
 
   // the line under the data plate

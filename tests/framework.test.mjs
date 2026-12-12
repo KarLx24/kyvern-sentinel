@@ -5,7 +5,7 @@ import { Rig } from '../src/framework/rig.js';
 import { Forms } from '../src/framework/forms.js';
 import { Tour } from '../src/framework/tour.js';
 import { buildSentinel, SECTIONS } from '../src/sentinel/model.js';
-import { ROLES, LINES, FORMS, STATES, CHAPTERS, ROUTES, KITS, formsForKit } from '../src/sentinel/config.js';
+import { ROLES, LINES, FORMS, STATES, TOUR, ROUTES, KITS, formsForKit } from '../src/sentinel/config.js';
 
 const mats = Object.fromEntries(Object.keys(ROLES).map((r) => [r, new THREE.MeshStandardMaterial()]));
 const build = () => {
@@ -110,32 +110,41 @@ test('wings fold away and spread again', () => {
 test('every colour line paints every role, and chapters point at real things', () => {
   for (const l of LINES) for (const role of ['armor', 'armor2', 'frame', 'trim', 'glow', 'core', 'thrust', 'mark']) assert.match(l.roles[role], /^#[0-9a-f]{6}$/i, `${l.id}.${role}`);
   assert.equal(new Set(LINES.map((l) => l.id)).size, LINES.length);
-  for (const c of CHAPTERS) {
-    if (c.section) assert.ok(SECTIONS.some((s) => s.id === c.section), c.id);
-    else assert.ok(c.label && c.lines.length, c.id);
-    if (c.form) assert.ok(FORMS[c.form], c.id);
-  }
+  for (const t of TOUR) assert.ok(t.part && t.label && t.job.length > 20 && t.view.length === 2, t.part);
+  assert.equal(new Set(TOUR.map((t) => t.part)).size, TOUR.length);
   assert.ok(STATES.guard && STATES.combat);
 });
 
-test('the tour plays chapters in order and hands back at the end', () => {
+test('the tour takes one step at a time, can pause, step back, and hands back at the end', () => {
   const log = [];
-  const chapters = [
-    { id: 'a', label: 'A', lines: ['one', 'two'], seconds: 3 },
-    { id: 'b', label: 'B', lines: ['three'], seconds: 2 },
-  ];
-  const tour = new Tour(chapters, {
-    begin: (c) => log.push(`begin ${c.id}`),
-    line: (c, i) => log.push(`${c.id}:${c.lines[i]}`),
-    end: (c, more) => log.push(`end ${c.id} ${more}`),
-    progress: () => {},
-  });
+  const steps = [{ id: 'a', seconds: 2 }, { id: 'b', seconds: 2 }, { id: 'c', seconds: 1 }];
+  const tour = new Tour(steps, { show: (s, i, n) => log.push(`${s.id} ${i + 1}/${n}`), end: () => log.push('end'), progress: () => {} });
   tour.playAll();
   for (let i = 0; i < 400 && tour.active; i++) tour.update(1 / 60);
-  assert.deepEqual(log, ['begin a', 'a:one', 'a:two', 'end a true', 'begin b', 'b:three', 'end b false']);
+  assert.deepEqual(log, ['a 1/3', 'b 2/3', 'c 3/3', 'end']);
+  assert.equal(tour.active, null);
+  // by hand: paused, it stays on a step until told to move
+  log.length = 0;
   tour.play('b');
+  for (let i = 0; i < 400; i++) tour.update(1 / 60);
+  assert.equal(tour.active.id, 'b');
+  tour.prev();
+  tour.prev(); // already at the first step
+  tour.next();
+  tour.next();
+  tour.next(); // past the last step: the tour ends
+  assert.deepEqual(log, ['b 2/3', 'a 1/3', 'b 2/3', 'c 3/3', 'end']);
   tour.stop();
   assert.equal(tour.active, null);
+});
+
+test('every part of the Sentinel has its step in the tour list', () => {
+  const { rig } = build();
+  const listed = new Set(TOUR.map((t) => t.part));
+  for (const p of rig.parts.values()) assert.ok(listed.has(p.id.replace(/_[lr]$/, '')), `${p.id} has a tour entry`);
+  // outside in: a part always leaves before the part it hangs from
+  const at = (id) => TOUR.findIndex((t) => t.part === id.replace(/_[lr]$/, ''));
+  for (const p of rig.parts.values()) if (p.parent) assert.ok(at(p.id) < at(p.parent), `${p.id} leaves before ${p.parent}`);
 });
 
 test('a form can put a part anywhere: its middle lands where the form says, mirrored on the right', () => {
