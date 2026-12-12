@@ -76,7 +76,7 @@ export class Paint {
                        mix(mix(wHash(i + vec3(0, 0, 1)), wHash(i + vec3(1, 0, 1)), f.x), mix(wHash(i + vec3(0, 1, 1)), wHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
           }
           float wFbm(vec3 p) { return wNoise(p) * 0.5 + wNoise(p * 2.1) * 0.3 + wNoise(p * 4.3) * 0.2; }
-          float wGrime = 0.5; float wBare = 0.0;`,
+          float wGrime = 0.5; float wBare = 0.0; float cCut = 0.0;`,
         )
         .replace(
           '#include <color_fragment>',
@@ -106,6 +106,18 @@ export class Paint {
               diffuseColor.rgb *= mix(1.0, 0.07, uGrid);
             }
           #endif
+          #if ${mat.userData.glow ? 0 : 1}
+            // Crisp metal: every hard edge catches a thin line (light on dark paint, dark on light
+            // paint) and the model's panel lines are cut in dark, so plates read as separate pieces.
+            float cEdge = smoothstep(0.22, 0.75, length(fwidth(normalize(vNormal))) * 2.4) * (1.0 - uGrid);
+            float cLum = dot(diffuseColor.rgb, vec3(0.3333));
+            diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.5, 0.85, cLum); // very pale paint is held back a little so it keeps its shading under bright light
+            diffuseColor.rgb = mix(diffuseColor.rgb, cLum > 0.3 ? diffuseColor.rgb * 0.45 : diffuseColor.rgb * 1.9 + 0.04, cEdge * 0.6);
+            #ifdef USE_COLOR_ALPHA
+              cCut = smoothstep(0.3, 0.85, 1.0 - vColor.a) * (1.0 - uGrid);
+              diffuseColor.rgb *= 1.0 - 0.82 * cCut;
+            #endif
+          #endif
           #if ${wear > 0 ? 1 : 0}
             wGrime = wFbm(vRest * 7.0);
             float wScr = smoothstep(0.7, 0.95, wNoise(vec3(vRest.x * 70.0 + vRest.y * 22.0, vRest.y * 5.0, vRest.z * 70.0)))
@@ -120,7 +132,7 @@ export class Paint {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-          roughnessFactor = clamp(roughnessFactor + (wGrime - 0.5) * 0.4 * ${wear.toFixed(2)} - wBare * 0.2, 0.08, 1.0);`,
+          roughnessFactor = clamp(roughnessFactor + (wGrime - 0.5) * 0.4 * ${wear.toFixed(2)} - wBare * 0.2 + cCut * 0.45 + (wNoise(vRest * 46.0) - 0.5) * 0.07, 0.08, 1.0);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
