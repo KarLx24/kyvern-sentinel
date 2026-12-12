@@ -81,7 +81,7 @@ export const FORMS = {
       forearm: { at: [1.0, -0.2, -1.45], turn: [['x', -90]] },
       nacelle: { at: [0.3, 0.06, -1.45] },
       wingdrive: { at: [0.62, 0.0, -0.85], turn: [['x', -80]] },
-      booster: { at: [0.74, 0.2, -1.32], turn: [['x', 90]] },
+      booster: { at: [0.74, 0.17, -1.32], turn: [['x', 90]] },
     },
     scale: { helm: 0, hand: 0, pauldron: 0, prow: 1, nacelle: 1 },
     // the order the parts fly in: the spine turns first, the legs and arms follow, the nose
@@ -130,8 +130,8 @@ export function formsForKit(forms, kit) {
   const out = {};
   for (const [id, f] of Object.entries(forms)) {
     const scale = { ...f.scale };
-    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 1 : 0.8;
-    else if (id === 'vehicle') scale.booster = 1;
+    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : 0.6;
+    else if (id === 'vehicle') scale.booster = 0.82;
     if (kit === 'boosters' || (kit === 'jet' && id === 'vehicle')) scale.wingdrive = 0;
     out[id] = { ...f, scale };
   }

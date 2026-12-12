@@ -185,5 +185,5 @@ test('kits decide where the feathered wings show', () => {
   assert.equal(jet.sentinel.scale?.wingdrive, undefined);
   const none = formsForKit(FORMS, KITS.c);
   for (const id of Object.keys(FORMS)) assert.equal(none[id].scale.wingdrive, 0);
-  assert.ok(none.sentinel.scale.booster > 0 && none.vehicle.scale.booster === 1, 'boosters ride on his back and on the jet');
+  assert.ok(none.sentinel.scale.booster > 0 && none.vehicle.scale.booster > none.sentinel.scale.booster, 'boosters ride on his back and on the jet');
 });
