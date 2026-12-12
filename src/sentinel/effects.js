@@ -16,10 +16,12 @@ function flameMesh() {
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     uniforms: { uColor: { value: new THREE.Color('#35d9f8') }, uTime: { value: 0 }, uPower: { value: 0 } },
-    vertexShader: 'varying float vK; void main() { vK = -position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uPower; varying float vK;
+    vertexShader: 'varying float vK; varying vec3 vN; varying vec3 vV; void main() { vK = -position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uPower; varying float vK; varying vec3 vN; varying vec3 vV;
       void main() {
-        float body = pow(1.0 - vK, 1.6);
+        // bright through the middle and soft at the silhouette, so it reads as fire and not a frosted cone
+        float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+        float body = pow(1.0 - vK, 1.6) * (0.12 + face) * 1.35;
         float flick = 0.8 + 0.2 * sin(vK * 26.0 - uTime * 42.0);
         vec3 c = mix(uColor, vec3(1.0), pow(1.0 - vK, 5.0) * 0.85);
         gl_FragColor = vec4(c * body * flick * uPower * 1.6, 1.0);
@@ -344,6 +346,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
 
   return {
     flames,
+    thrust: 0, // how hard the engines are burning, set by the page each frame
     spark,
     ring,
     grid,
@@ -405,7 +408,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
 
       const glow = paint.mats.glow.emissive;
       // flames follow the thrust the form asks for, with a kick when the user flies him
-      const thrust = Math.max(0, Math.min(1.4, (paint.mats.thrust.emissiveIntensity - 0.6) / 5));
+      const thrust = Math.max(0, Math.min(1.4, ((this.thrust || 0) - 0.6) / 5));
       const turbo = this.turbo || 0;
       for (const f of flames) {
         // turbo: the boosters roar out long and white-hot, the engines burn longer too

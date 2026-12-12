@@ -466,7 +466,7 @@ function telemetry(dt) {
   load = load.map((v, i) => v + (0.12 + busy * (0.55 + 0.4 * Math.sin(performance.now() / 300 + i * 1.7)) - v) * 0.35);
   const core = Math.min(2.4, behaviour.core) / 2.4;
   heat += (core - heat) * 0.04; // the core takes a while to heat up and cool down
-  const thrust = Math.max(0, paint.mats.thrust.emissiveIntensity - 0.2) / 6;
+  const thrust = Math.max(0, effects.thrust - 0.2) / 6;
   const spanDeg = Math.max(0, wingNow.top - wingNow.bottom) * wing;
   const speed = Math.abs(walker.speed) * (forms.height > 0.5 ? 172 : 3.6);
   hud.setMeters({
@@ -636,7 +636,9 @@ function tick(real) {
   model.reactor.scale.setScalar(1 + 0.06 * Math.sin(time * 3) + behaviour.surge * 0.25);
   paint.mats.core.emissiveIntensity = glowBase.core * behaviour.core;
   paint.mats.glow.emissiveIntensity = glowBase.glow * behaviour.seam;
-  paint.mats.thrust.emissiveIntensity = (p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0)) * (flying ? jet.thrust : 1) + behaviour.cur.beat * 1.2 + walker.boost * 4 + behaviour.cur.fire * 3;
+  effects.thrust = (p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0)) * (flying ? jet.thrust : 1) + behaviour.cur.beat * 1.2 + walker.boost * 4 + behaviour.cur.fire * 3;
+  // the engine pads glow in the line's own colour; held well under white-out so their shape still reads
+  paint.mats.thrust.emissiveIntensity = Math.min(1.1, effects.thrust * 0.3);
   effects.update(dt, time);
   arsenal.update(dt, time, { flying, fly: p.fly, boost: walker.boost, fire: behaviour.cur.fire, overdrive: behaviour.cur.beat, heading: walker.heading, speed: walker.speed, open: rig.isOpen() });
 

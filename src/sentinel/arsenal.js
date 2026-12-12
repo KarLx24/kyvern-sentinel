@@ -13,7 +13,8 @@
 //   'jet'       the jet swaps the feathered wings for boosters on short swept wings
 //   'boosters'  no feathered wings at all: boosters on the robot's back and on the jet
 import * as THREE from 'three';
-import { mesh, group, box, disc, ring, plate, beam } from '../framework/shapes.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mesh, group, box, disc, ring, plate, beam, loft } from '../framework/shapes.js';
 
 const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 const smooth = (x) => {
@@ -35,6 +36,44 @@ function fin(pts, thick = 0.018) {
   const g = plate(pts, thick, 0.004);
   g.rotateY(Math.PI / 2); // aft -> -z, thickness -> x
   return g;
+}
+
+// Fuse every still piece of a group that shares a material into one mesh, so a part can carry
+// hundreds of bolts, seams and slats and still cost a handful of draw calls.
+function bake(g) {
+  g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  const sets = new Map();
+  const gone = [];
+  g.traverse((o) => {
+    if (!o.isMesh || o.userData.live) return;
+    for (let p = o.parent; p && p !== g; p = p.parent) if (p.userData.live) return;
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (!sets.has(o.material)) sets.set(o.material, []);
+    sets.get(o.material).push(geo);
+    gone.push(o);
+  });
+  for (const o of gone) o.parent.remove(o);
+  for (const [mat, geos] of sets) g.add(new THREE.Mesh(mergeGeometries(geos), mat));
+  return g;
+}
+// n things set round the z axis at radius r: make(i) builds one lying on +y
+function around(n, r, z, make, start = 0) {
+  const out = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const h = new THREE.Group();
+    h.rotation.z = start + (i / n) * Math.PI * 2;
+    const o = make(i);
+    o.position.y += r;
+    o.position.z += z;
+    h.add(o);
+    out.add(h);
+  }
+  return out;
 }
 
 function softDot() {
@@ -139,15 +178,16 @@ function burnFlame() {
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     uniforms: { uColor: { value: new THREE.Color('#35d9f8') }, uTime: { value: 0 }, uPower: { value: 0 }, uHot: { value: 0 } },
-    vertexShader: 'varying float vK; void main() { vK = -position.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uPower; uniform float uHot; varying float vK;
+    vertexShader: 'varying float vK; varying vec3 vN; varying vec3 vV; void main() { vK = -position.z; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uPower; uniform float uHot; varying float vK; varying vec3 vN; varying vec3 vV;
       void main() {
+        float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
         float body = pow(1.0 - vK, 1.35);
         float rings = pow(abs(sin(vK * 22.0 - uTime * 5.0)), 6.0);
         float diamonds = 0.62 + (0.5 + 1.3 * uHot) * rings * (1.0 - vK);
         float flick = 0.86 + 0.14 * sin(vK * 31.0 - uTime * 47.0);
         vec3 c = mix(uColor, vec3(1.0, 0.96, 0.9), clamp(pow(1.0 - vK, 3.0) * (0.75 + 0.5 * uHot) + rings * 0.5 * uHot, 0.0, 1.0));
-        gl_FragColor = vec4(c * body * diamonds * flick * uPower * 1.7, 1.0);
+        gl_FragColor = vec4(c * body * diamonds * flick * uPower * 2.3 * (0.12 + face), 1.0);
       }`,
   });
   const m = new THREE.Mesh(geo, mat);
@@ -189,6 +229,23 @@ export function addBoosters(rig, m, kit = 'boosters') {
     shell.add(mesh(box(0.1, 0.05, 0.86, 0.016), m.armor2, [0, 0.17, -0.05]));
     shell.add(mesh(box(0.104, 0.054, 0.1, 0.01), m.mark, [0, 0.17, 0.2]));
     shell.add(mesh(box(0.05, 0.03, 0.5, 0.008), m.frame, [-0.165, -0.02, -0.1]));
+    // cut lines, bolts, hatches, vents and pipes: the small hard things that make it read as machined metal
+    for (const z of [0.46, 0.12, -0.12, -0.3]) shell.add(mesh(ring(0.1726, 0.0035, 'z'), boreMat, [0, 0, z]));
+    shell.add(around(6, 0.1716, 0, () => mesh(box(0.005, 0.004, 0.56, 0.001), boreMat), 0.26));
+    for (const z of [0.365, 0.295, -0.435, -0.505]) shell.add(around(18, 0.1735, z, () => mesh(disc(0.0055, 0.008, 'y', 6), m.trim)));
+    shell.add(around(3, 0.1725, -0.21, () => group([
+      mesh(box(0.075, 0.008, 0.13, 0.003), m.armor2),
+      ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => mesh(disc(0.005, 0.006, 'y', 6), m.trim, [a * 0.028, 0.004, b * 0.052])),
+      mesh(box(0.04, 0.003, 0.012, 0.001), m.mark, [0, 0.005, 0]),
+    ]), 1.05));
+    shell.add(around(2, 0.1725, 0.03, () => group([0, 1, 2, 3, 4, 5].map((i) => mesh(box(0.06, 0.006, 0.01, 0.001), boreMat, [0, 0, 0.11 + i * 0.022], [-28, 0, 0]))), -Math.PI / 2 + 0.3));
+    for (const a of [2.55, 3.73]) {
+      const pipe = group([mesh(disc(0.011, 0.74, 'z', 10), m.frame, [0, 0.184, -0.1]), ...[0.2, -0.05, -0.4].map((z) => mesh(box(0.034, 0.018, 0.022, 0.003), m.trim, [0, 0.182, z]))]);
+      pipe.rotation.z = a;
+      shell.add(pipe);
+    }
+    shell.add(mesh(lathe([[0.158, 0.555], [0.16, 0.6], [0.136, 0.676]], 36), m.armor2)); // a second-colour lip cowl
+    bake(shell);
     const fins = new THREE.Group();
     for (const [deg, mat] of [[-45, m.armor2], [-135, m.armor2], [180, m.trim]]) {
       const h = new THREE.Group();
@@ -216,17 +273,24 @@ export function addBoosters(rig, m, kit = 'boosters') {
       const hinge = new THREE.Group();
       hinge.position.set(0, 0.117, -0.77);
       hinge.add(mesh(box(0.058, 0.012, 0.25, 0.004), hotMat, [0, 0, -0.125]));
+      hinge.add(mesh(box(0.009, 0.007, 0.21, 0.001), boreMat, [0, 0.008, -0.12])); // a stiffening rib down each petal
+      hinge.add(mesh(box(0.03, 0.01, 0.03, 0.002), m.trim, [0, 0.01, -0.012])); // and its hinge block
+      hinge.userData.live = true;
       turn.add(hinge);
       nozzle.add(turn);
       petals.push(hinge);
     }
     nozzle.add(mesh(disc(0.114, 0.14, 'z', 24), boreMat, [0, 0, -0.74]));
-    nozzle.add(mesh(new THREE.CircleGeometry(0.1, 24), m.thrust, [0, 0, -0.815], [0, 180, 0]));
+    const throatMat = new THREE.MeshStandardMaterial({ color: '#050607', metalness: 0.5, roughness: 0.6, emissive: '#ffffff', emissiveIntensity: 0 });
+    nozzle.add(mesh(new THREE.CircleGeometry(0.1, 24), throatMat, [0, 0, -0.815], [0, 180, 0]));
+    // inside the nozzle: a flame holder of rings and spokes, seen when you look up the pipe
+    nozzle.add(mesh(ring(0.07, 0.006, 'z'), boreMat, [0, 0, -0.8]), mesh(ring(0.035, 0.006, 'z'), boreMat, [0, 0, -0.8]), around(8, 0.052, -0.8, () => mesh(box(0.006, 0.09, 0.006, 0.001), boreMat)));
+    nozzle.add(mesh(ring(0.124, 0.007, 'z'), m.trim, [0, 0, -0.775]), around(12, 0.127, -0.745, () => mesh(box(0.012, 0.012, 0.06, 0.002), m.frame), Math.PI / 12));
     part.add('Booster shell', shell, [0, 0, 0]);
     part.add('Tail fins', fins, [0, 0.3, -0.25]);
     part.add('Intake spike and fan', intake, [0, 0, 0.5]);
     part.add('Petal nozzle', nozzle, [0, 0, -0.5]);
-    part.pod = { shell, nozzle, petals, fan, hotMat, boreMat };
+    part.pod = { shell, nozzle, petals, fan, hotMat, boreMat, throatMat };
   }
 }
 
@@ -259,7 +323,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
   // The working pieces of each booster, added once the forms have measured the parts: the igniter
   // ring, the heat fins, the rocket rack and the flames.
   const fitOut = (part, side) => {
-    const { shell, nozzle, petals, fan } = part.pod;
+    const { shell, nozzle, petals, fan, throatMat } = part.pod;
     // the igniter: a ring of studs inside the nozzle that spins up and sparks before the flame catches
     const igniter = new THREE.Group();
     const igMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -289,7 +353,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
     const coreFlame = burnFlame();
     coreFlame.position.z = -0.9;
     nozzle.add(flame, coreFlame);
-    return { part, petals, fan, igniter, igMat, heat, rack, rackArm, flame, coreFlame, side };
+    return { part, petals, fan, igniter, igMat, heat, rack, rackArm, flame, coreFlame, side, throatMat };
   };
 
   const pods = [rig.get('booster_l'), rig.get('booster_r')].map((part, i) => fitOut(part, i ? -1 : 1));
@@ -314,12 +378,97 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
       g.add(beam([1.43, 0, -0.8], [1.43, 0, -1.24], 0.07, 0.05, m.trim));
       g.add(beam([1.0, 0.032, -1.05], [1.3, 0.032, -1.05], 0.012, 0.09, m.mark));
       g.add(mesh(fin([[0, 0], [0.36, 0], [0.44, 0.3], [0.3, 0.32]], 0.024), m.armor2, [1.38, 0.0, -0.86], [0, 0, -22]));
+      // ---- wing detail: control surfaces, cut lines, rivets, pylon, lights ----
+      const le = (x) => 0.25 - (x - 0.3) * 0.955; // where the leading edge is at span x
+      const te = (x) => (x < 0.98 ? -1.62 + (x - 0.3) * 0.176 : -1.5 + (x - 0.98) * 0.636); // and the trailing edge
+      for (const y of [0.0318, -0.0318]) {
+        // chordwise and spanwise cut lines, top and bottom
+        for (const x of [0.56, 0.82, 1.08]) g.add(beam([x, y, le(x) - 0.1], [x, y, te(x) + 0.05], 0.003, 0.005, boreMat));
+        g.add(beam([0.44, y, -0.5], [1.28, y, -0.95], 0.003, 0.005, boreMat));
+        g.add(beam([0.44, y, -1.26], [0.96, y, -1.2], 0.003, 0.006, boreMat)); // the flap hinge line
+        g.add(beam([1.0, y, -1.19], [1.3, y, -1.0], 0.003, 0.006, boreMat)); // the aileron hinge line
+        // a row of rivets behind the leading edge, and one along the root
+        for (let i = 0; i < 14; i++) {
+          const x = 0.46 + i * 0.062;
+          g.add(mesh(disc(0.006, 0.004, 'y', 6), m.trim, [x, y, le(x) - 0.14]));
+        }
+        for (let i = 0; i < 12; i++) g.add(mesh(disc(0.006, 0.004, 'y', 6), m.trim, [0.45, y, 0 - i * 0.11]));
+      }
+      // flap and aileron stand a hair proud of the wing, in the second colour, with their actuator fairings
+      const surf = (pts) => {
+        const geo = plate(pts, 0.058, 0.004);
+        geo.rotateX(-Math.PI / 2);
+        return mesh(geo, m.armor);
+      };
+      g.add(surf([[0.46, 1.285], [0.95, 1.225], [0.95, 1.5], [0.46, 1.585]]), surf([[1.0, 1.21], [1.29, 1.025], [1.4, 1.03], [1.4, 1.215], [1.0, 1.47]]));
+      for (const x of [0.6, 0.86]) g.add(mesh(box(0.035, 0.03, 0.2, 0.008), m.frame, [x, -0.04, -1.3]));
+      // vortex generators: a line of tiny blades on top
+      for (let i = 0; i < 7; i++) g.add(mesh(box(0.004, 0.016, 0.03, 0.001), m.trim, [0.62 + i * 0.09, 0.04, -0.42 - i * 0.075], [0, 18, 0]));
+      // a slat along the leading edge in the second colour
+      g.add(beam([0.36, 0, 0.165], [1.4, 0, -0.83], 0.034, 0.05, m.armor2));
+      // the root fairing where the wing meets the body, with cooling slots
+      g.add(mesh(box(0.1, 0.085, 1.5, 0.02), m.armor2, [0.33, 0.005, -0.75]));
+      for (let i = 0; i < 9; i++) g.add(mesh(box(0.07, 0.006, 0.014, 0.001), boreMat, [0.335, 0.049, -0.3 - i * 0.03], [-24, 0, 0]));
+      // the pylon the missile hangs from, and a sway brace
+      g.add(mesh(box(0.05, 0.1, 0.42, 0.012), m.frame, [1.0, -0.075, -1.3]), mesh(box(0.14, 0.014, 0.05, 0.004), m.trim, [1.0, -0.12, -1.22]), mesh(box(0.14, 0.014, 0.05, 0.004), m.trim, [1.0, -0.12, -1.42]));
+      // tip rail end caps and the navigation light
+      g.add(mesh(disc(0.02, 0.05, 'z', 10), m.frame, [1.43, 0, -0.76]), mesh(new THREE.SphereGeometry(0.018, 10, 8), m.glow, [1.445, 0.02, -1.26]));
+      bake(g);
       g.scale.x = side;
       g.position.set(0, 0.02, 0);
       shadow(g);
       jetRoot.add(g);
       stubs.push(g);
     }
+  }
+
+  // The engine pods under the body are plain shells in the model. On the jet each gets a proper back
+  // end (a cowl, a ring of nozzle petals, a flame holder up the pipe) and cut lines, bolt rings,
+  // hatches and a vent bank along its length, so the tail is machinery and not two smooth domes.
+  const keel = new THREE.Group();
+  {
+    const R = 0.236; // the pod's radius; its axis runs along z at x 0.105, y -0.205
+    for (const sx of [1, -1]) {
+      const pod = new THREE.Group();
+      pod.position.set(sx * 0.105, -0.205, 0);
+      // back end
+      // back end: the shell boat-tails in to its own nozzle, so the two engines end as two clear pipes
+      pod.add(mesh(lathe([[R + 0.004, -2.2], [R + 0.008, -2.3], [0.17, -2.52], [0.104, -2.74], [0.09, -2.74], [0.098, -2.5]], 40), m.armor2));
+      pod.add(mesh(ring(R + 0.008, 0.008, 'z'), m.trim, [0, 0, -2.2]), mesh(ring(0.172, 0.005, 'z'), boreMat, [0, 0, -2.52]), mesh(ring(0.1, 0.006, 'z'), m.trim, [0, 0, -2.742]));
+      pod.add(around(12, 0.2, -2.4, () => mesh(box(0.012, 0.012, 0.2, 0.002), m.frame, [0, 0, 0], [-17, 0, 0]), 0.2)); // actuator rods down the boat-tail
+      pod.add(around(12, 0.088, -2.74, () => group([mesh(box(0.042, 0.008, 0.13, 0.002), hotMat, [0, 0, -0.05], [-9, 0, 0]), mesh(box(0.006, 0.005, 0.1, 0.001), boreMat, [0, 0.006, -0.05], [-9, 0, 0])])));
+      pod.add(mesh(disc(0.09, 0.22, 'z', 24), boreMat, [0, 0, -2.62]));
+      pod.add(mesh(ring(0.05, 0.006, 'z'), m.frame, [0, 0, -2.72]), around(8, 0.045, -2.72, () => mesh(box(0.006, 0.085, 0.006, 0.001), m.frame)));
+      pod.add(mesh(disc([0.003, 0.028], 0.09, 'z', 12), m.trim, [0, 0, -2.76], [180, 0, 0]));
+      pod.add(mesh(ring(0.07, 0.005, 'z'), m.glow, [0, 0, -2.7]));
+      // along the shell (only the outer and lower half shows; the inner sides meet)
+      for (const z of [-1.05, -1.5, -1.95]) pod.add(mesh(ring(R + 0.001, 0.004, 'z'), boreMat, [0, 0, z]));
+      for (const z of [-1.0, -1.1, -2.12]) pod.add(around(22, R + 0.002, z, () => mesh(disc(0.006, 0.008, 'y', 6), m.trim)));
+      for (const a of [-1.2, -2.0, -2.75]) {
+        const strip = group([mesh(box(0.005, 0.004, 1.0, 0.001), boreMat, [0, R, -1.6])]);
+        strip.rotation.z = sx * a;
+        pod.add(strip);
+      }
+      const side = group([
+        mesh(box(0.11, 0.01, 0.2, 0.004), m.armor2, [0, R + 0.002, -1.28]),
+        ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => mesh(disc(0.006, 0.008, 'y', 6), m.trim, [i * 0.042, R + 0.008, -1.28 + j * 0.082])),
+        mesh(box(0.06, 0.004, 0.016, 0.001), m.mark, [0, R + 0.008, -1.28]),
+        ...[0, 1, 2, 3, 4, 5, 6].map((i) => mesh(box(0.1, 0.008, 0.012, 0.001), boreMat, [0, R + 0.001, -1.62 - i * 0.03], [-30, 0, 0])),
+        mesh(box(0.13, 0.006, 0.26, 0.003), m.frame, [0, R - 0.001, -1.71]),
+      ]);
+      side.rotation.z = sx * -1.75;
+      const belly = group([
+        mesh(box(0.1, 0.012, 0.7, 0.004), m.armor2, [0, R + 0.002, -1.55]),
+        mesh(box(0.03, 0.016, 0.62, 0.004), m.trim, [0, R + 0.006, -1.55]),
+      ]);
+      belly.rotation.z = sx * -2.75;
+      pod.add(side, belly);
+      keel.add(pod);
+    }
+    bake(keel);
+    shadow(keel);
+    keel.traverse((o) => o.isMesh && (o.receiveShadow = true));
+    jetRoot.add(keel);
   }
 
   // gun pods under the nose: three barrels each, spin when they fire
@@ -515,6 +664,9 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
       const lead = pods[0].part.pivot;
       const dep = lead.visible && lead.scale.x > 0.5 && !forms.busy && !ctx.open ? 1 : 0;
       const jetK = smooth((ctx.fly - 0.7) / 0.27);
+      const keelK = jetK * (ctx.open ? 0 : 1);
+      keel.visible = keelK > 0.003;
+      keel.scale.setScalar(Math.max(1e-4, keelK));
       for (const s of stubs) {
         const k = jetK * (ctx.open ? 0 : 1);
         s.visible = k > 0.003;
@@ -561,6 +713,8 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
         p.igniter.rotation.z += dt * (catching ? 30 : 6 * state.power);
         p.igMat.opacity = catching ? 0.6 + 0.4 * Math.random() : state.power * 0.5;
         p.igMat.color.copy(glowC).lerp(white, 0.6).multiplyScalar(2.5);
+        p.throatMat.emissive.copy(glowC).lerp(white, 0.5);
+        p.throatMat.emissiveIntensity = Math.min(3, burn * 3);
         if (catching && Math.random() < dt * 30) effects.spark(p.flame.getWorldPosition(v), 5);
         for (const [flame, wide, long, hot] of [[p.flame, 0.12, 1, 0], [p.coreFlame, 0.06, 0.62, 1]]) {
           flame.visible = burn > 0.01;
