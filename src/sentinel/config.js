@@ -12,7 +12,7 @@ export const ROLES = {
   visor: { rough: 0.12, metal: 0.9, color: '#04070b' },
   glow: { glow: 1.5 },
   edge: { glow: 0.55 }, // the thin line on each wing blade: a hint, not a neon tube,
-  core: { glow: 1.0 },
+  core: { glow: 2.2 }, // the visor (the reactor orb has its own shader, see core.js)
   thrust: { glow: 0.6 },
 };
 
