@@ -513,7 +513,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
       // ---- where the boosters are ----
       // the boosters are out and locked when their part is at full size and nothing is in pieces
       const lead = pods[0].part.pivot;
-      const dep = lead.visible && lead.scale.x > 0.7 && !forms.busy && !ctx.open ? 1 : 0;
+      const dep = lead.visible && lead.scale.x > 0.5 && !forms.busy && !ctx.open ? 1 : 0;
       const jetK = smooth((ctx.fly - 0.7) / 0.27);
       for (const s of stubs) {
         const k = jetK * (ctx.open ? 0 : 1);
