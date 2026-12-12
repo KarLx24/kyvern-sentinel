@@ -97,6 +97,7 @@ const hud = new Hud(
     },
     home: () => stage.home(),
     pad: (axis, v) => (walker.pad[axis] = v),
+    insets: (top, bottom) => stage.setInsets(top, bottom),
   },
 );
 if (query.get('hud') === '0') document.body.classList.add('bare');
@@ -280,8 +281,16 @@ function partAt(e) {
   return hit ? hit.object.userData : null;
 }
 canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }));
+let lastTap = 0; // touch screens: when the last tap landed, to spot a double tap
+let lastTouch = 0;
 canvas.addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 500) return;
+  const touch = e.pointerType === 'touch';
+  if (touch) lastTouch = performance.now();
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (touch ? 12 : 6) || performance.now() - down.t > 500) return;
+  if (touch) {
+    if (lastTouch - lastTap < 350) lookHome();
+    lastTap = lastTouch - lastTap < 350 ? 0 : lastTouch;
+  }
   const hit = partAt(e);
   tour.stop();
   if (!hit) openThing('overview');
@@ -295,11 +304,13 @@ canvas.addEventListener('pointermove', (e) => {
   canvas.style.cursor = hit ? 'pointer' : 'grab';
 });
 canvas.addEventListener('pointerleave', () => (hovered = null));
-canvas.addEventListener('dblclick', () => {
-  // in the vehicle form a double-click hands the camera back to the chase view
+// in the vehicle form a double-click (or double tap) hands the camera back to the chase view
+function lookHome() {
   if (forms.current === 'vehicle' && camFree) camFree = false;
   else stage.home();
-});
+}
+// a double tap is handled above; some phones also send a dblclick for it, which must not count twice
+canvas.addEventListener('dblclick', () => performance.now() - lastTouch > 700 && lookHome());
 // dragging or zooming while he transforms or flies frees the camera, so you can look round him
 const takeCamera = () => {
   if (forms.current === 'vehicle' || forms.busy) camFree = true;
@@ -380,7 +391,8 @@ function labels(dt) {
       if (!side.length) continue;
       // one straight column of names per side, just outside the outermost part on that side
       const edge = dir < 0 ? Math.min(...side.map((it) => it.ax)) : Math.max(...side.map((it) => it.ax));
-      const col = Math.max(wide ? 330 : 96, Math.min(W - (wide ? 330 : 96), edge + dir * 56));
+      const margin = wide ? 330 : Math.min(124, W * 0.3); // room for the longest name on a phone
+      const col = Math.max(margin, Math.min(W - margin, edge + dir * 56));
       const gap = Math.min(22, Math.max(15, (bottom - top) / side.length));
       let last = -Infinity;
       for (const it of side) {
@@ -573,6 +585,7 @@ function tick(real) {
     else caption = [`${FORMS[forms.current].label} form`, flying ? `${st.label}: ${jet.note.toLowerCase()} · W/A/S/D to take the controls` : `${FORMS[forms.current].caption} · ${st.label}: ${st.note.toLowerCase()}`];
   }
   hud.setCaption(caption[0], caption[1]);
+  hud.setFlying(flying);
   labels(real);
   if (hovered && !walker.moving) hud.setHover(app.openPart === hovered.hit.part ? hovered.hit.sub.name : hovered.hit.part.label, hovered.x, hovered.y);
   else hud.setHover(null);
