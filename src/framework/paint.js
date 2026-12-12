@@ -40,6 +40,9 @@ export class Paint {
       mat.name = role;
       mat.userData.glow = !!base.glow;
       mat.userData.wear = base.glow ? 0 : base.wear ?? 0;
+      // the fine finish: `flake` metal flake under the lacquer, `brush` a brushed grain, `cast` the
+      // tooth of cast metal, `pearl` how far the colour deepens face on and lifts toward the rim
+      mat.userData.finish = base.glow ? null : { flake: base.flake || 0, brush: base.brush || 0, cast: base.cast || 0, pearl: base.pearl || 0 };
       mat.userData.to = { uToColor: { value: mat.color.clone() }, uToEmissive: { value: mat.emissive.clone() } };
       this.patch(mat);
       this.mats[role] = mat;
@@ -53,6 +56,8 @@ export class Paint {
     const shared = this.shared;
     const to = mat.userData.to;
     const wear = mat.userData.wear || 0;
+    const fin = mat.userData.finish || { flake: 0, brush: 0, cast: 0, pearl: 0 };
+    const f2 = (v) => v.toFixed(3);
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, shared, to);
       shader.vertexShader = shader.vertexShader
@@ -76,7 +81,11 @@ export class Paint {
                        mix(mix(wHash(i + vec3(0, 0, 1)), wHash(i + vec3(1, 0, 1)), f.x), mix(wHash(i + vec3(0, 1, 1)), wHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
           }
           float wFbm(vec3 p) { return wNoise(p) * 0.5 + wNoise(p * 2.1) * 0.3 + wNoise(p * 4.3) * 0.2; }
-          float wGrime = 0.5; float wBare = 0.0; float cCut = 0.0;`,
+          float wGrime = 0.5; float wBare = 0.0; float cCut = 0.0;
+          // Fine finish, drawn at a scale of millimetres from the rest pose. Each layer fades out
+          // before it gets smaller than a pixel, so it is sharp close up and never shimmers far off.
+          vec3 hHash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+          float hFade(float freq) { return 1.0 - smoothstep(0.18, 0.55, length(fwidth(vRest)) * freq); }`,
         )
         .replace(
           '#include <color_fragment>',
@@ -118,6 +127,14 @@ export class Paint {
               diffuseColor.rgb *= 1.0 - 0.82 * cCut;
             #endif
           #endif
+          #if ${fin.pearl > 0 ? 1 : 0}
+            // deep paint: darker and richer where you look straight at it, lifting toward the light's colour at the rim
+            float hRim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0, 1.0), 2.5);
+            vec3 hBase = diffuseColor.rgb;
+            float hL = dot(hBase, vec3(0.3333));
+            hBase = mix(vec3(hL), hBase, 1.0 + 0.5 * ${f2(fin.pearl)}); // more colour in the paint itself
+            diffuseColor.rgb = max(mix(hBase * (1.0 - 0.3 * ${f2(fin.pearl)}), hBase * 1.3 + mix(uGlowA, uGlowB, swK) * 0.05, hRim * ${f2(fin.pearl)}), 0.0);
+          #endif
           #if ${wear > 0 ? 1 : 0}
             wGrime = wFbm(vRest * 7.0);
             float wScr = smoothstep(0.7, 0.95, wNoise(vec3(vRest.x * 70.0 + vRest.y * 22.0, vRest.y * 5.0, vRest.z * 70.0)))
@@ -127,6 +144,30 @@ export class Paint {
             vec3 wMetal = mix(vec3(0.5, 0.52, 0.55), diffuseColor.rgb * 3.0 + 0.12, 0.5);
             diffuseColor.rgb *= mix(1.0, 0.62 + 0.7 * wGrime, ${wear.toFixed(2)});
             diffuseColor.rgb = mix(diffuseColor.rgb, wMetal, wBare);
+          #endif`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          #if ${fin.flake > 0 ? 1 : 0}
+            { // metal flake: each tiny flake lies at its own angle, so highlights break into sparkle (the lacquer over it stays smooth)
+              vec3 hA = hHash3(floor(vRest * 1400.0)) - 0.5; vec3 hB = hHash3(floor(vRest * 420.0 + 7.3)) - 0.5;
+              normal = normalize(normal + (hA * hFade(1400.0) * 0.55 + hB * hFade(420.0) * 0.3) * ${f2(fin.flake)});
+            }
+          #endif
+          #if ${fin.brush > 0 ? 1 : 0}
+            { // brushed: long fine strokes running up the part
+              vec3 hQ = vec3(vRest.x * 900.0, vRest.y * 900.0, vRest.z * 14.0);
+              vec3 hA = vec3(wNoise(hQ), wNoise(hQ + 31.7), 0.5) - 0.5; vec3 hB = vec3(wNoise(hQ * 0.3 + 5.1), wNoise(hQ * 0.3 + 47.0), 0.5) - 0.5;
+              normal = normalize(normal + (hA * hFade(900.0) + hB * hFade(270.0) * 0.0) * ${f2(fin.brush)});
+            }
+          #endif
+          #if ${fin.cast > 0 ? 1 : 0}
+            { // cast metal: a fine even tooth
+              vec3 hQ = vRest * 520.0;
+              vec3 hA = vec3(wNoise(hQ), wNoise(hQ + 31.7), wNoise(hQ + 73.1)) - 0.5; vec3 hB = vec3(wNoise(hQ * 0.27 + 9.0), wNoise(hQ * 0.27 + 51.0), wNoise(hQ * 0.27 + 88.0)) - 0.5;
+              normal = normalize(normal + (hA * hFade(520.0) + hB * hFade(140.0) * 0.6) * ${f2(fin.cast)});
+            }
           #endif`,
         )
         .replace(
