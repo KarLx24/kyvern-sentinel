@@ -12,6 +12,7 @@ import { loadPartModels } from './framework/partmodels.js';
 import { buildSentinel, SECTIONS } from './sentinel/model.js';
 import { loadBlenderSentinel, buildFromBlender, blenderForms, useBakedShading } from './sentinel/blender.js';
 import { buildEffects } from './sentinel/effects.js';
+import { buildAudio } from './sentinel/audio.js';
 import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, CHAPTERS, SPEC } from './sentinel/config.js';
 
 const query = new URLSearchParams(location.search);
@@ -161,6 +162,10 @@ const api = {
   },
   powerUp() {
     behaviour.surge = 1;
+  },
+  // true plays the sound effects, false mutes them (the visitor's choice is remembered)
+  setSound(on) {
+    audio.setMuted(!on);
   },
   walk(fwd = 0, turn = 0) {
     walker.pad.fwd = fwd;
@@ -450,6 +455,8 @@ const bankE = new THREE.Euler();
 const glowBase = { glow: ROLES.glow.glow, core: ROLES.core.glow };
 let time = 0;
 const manual = query.get('manual') === '1'; // frames are advanced by sentinel.step(), for captures
+const audio = buildAudio({ app, forms, walker, behaviour, paint, effects, hud, query, manual });
+api.sound = audio;
 function frame() {
   tick(Math.min(0.05, clock.getDelta()));
   if (!manual) requestAnimationFrame(frame);
@@ -583,6 +590,7 @@ function tick(real) {
   if (hovered && !walker.moving) hud.setHover(app.openPart === hovered.hit.part ? hovered.hit.sub.name : hovered.hit.part.label, hovered.x, hovered.y);
   else hud.setHover(null);
   telemetry(real);
+  audio.update(real);
 
   // camera shake from the transformation hits: nudge the camera for this frame only
   const sh = effects.shake();
