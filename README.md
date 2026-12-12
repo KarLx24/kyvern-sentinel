@@ -15,6 +15,7 @@ Live: https://kyvern.sentinel.arklonlabs.com
 - **Colour line**: Obsidian is the locked design. Changing line sweeps the new paint across him.
 - **State**: Guard, Scan (head sweep with the visor beam), Combat (guard up, wings flared), Overdrive (reactor at full, wings beating) and Standby (powered down, wings stowed).
 - **Walk**: W A S D or the arrow keys (a touch pad shows on phones). In Fighter jet form the same keys fly him; drag to look round him while he flies, and double-click for the chase view again.
+- **Sound**: every action has its own sound effect (transformation, each part locking in, states, boosters, sonic boom, turbines, footsteps, wings, teardown, colour change, menu clicks). The switch is top right, or press M. Sound starts after your first click, as browsers require, and your choice is remembered.
 - **Tour**: the chips under the title play short chapters. Drag to turn, scroll to zoom, double-click to reset.
 
 ## Run it
@@ -28,7 +29,7 @@ npm test         # checks the parts tree, teardown, forms, wings and tour
 
 It has to be served (not opened as a file) because it uses JavaScript modules. three.js is included in `vendor/`, so it works offline.
 
-Address options: `?line=vanguard`, `?form=vehicle`, `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`.
+Address options: `?line=vanguard`, `?form=vehicle`, `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?sound=0` (no sound; the `?hud=0` robot is silent unless `?sound=1`).
 
 ## Driving him from Kyvern
 
@@ -42,6 +43,8 @@ sentinel.setLine('cobalt')
 sentinel.open('legs')           // a section, 'teardown' or 'overview'
 sentinel.openPart('thigh_l')
 sentinel.powerUp()
+sentinel.setSound(false)        // mute; true turns the sound effects back on
+sentinel.sound.play('lock')     // fire any effect in sounds/ by name
 ```
 
 From another frame: `frame.contentWindow.postMessage({ sentinel: ['setState', 'scan'] }, '*')`.
@@ -61,3 +64,7 @@ The earlier living render is kept at [`/portrait/`](portrait/).
 ## Credits
 
 Design and direction: Karl Salvador. Built with Claude. The page layout follows Karl's Bitsy BT-8; all code and the model here are written for the Sentinel. 3D rendering: [three.js](https://threejs.org) (MIT, in `vendor/three`).
+
+### Sound
+
+The effects in `sounds/` were generated with ElevenLabs sound effects, then trimmed, levelled and made loop-safe by `tools/build_sounds.py` (about 1 MB in all, downloaded only after the first click and never for a muted visitor). `src/framework/sound.js` is the player; `src/sentinel/audio.js` decides which sound goes with which action by watching the page state each frame. A new state gets a sound by adding `sounds/state_<id>.mp3` and listing it in `sounds/manifest.json`.

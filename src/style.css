@@ -232,3 +232,12 @@ h1 { margin: 2px 0 8px; }
   .now span { display: none; }
 }
 @media (max-height: 800px) { .mach .sheet, .mach h3:not(:first-child) { display: none; } }
+
+/* sound switch, top right */
+.sound { display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 7px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--mute); font: 600 10px var(--mono); letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); transition: color 0.15s; }
+.sound svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sound.on { color: var(--accent); }
+.sound:hover { color: var(--fg); }
+.sound:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 900px) { .sound { padding: 8px; } .sound span { display: none; } }
