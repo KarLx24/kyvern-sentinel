@@ -38,6 +38,9 @@ export class Stage {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer = renderer;
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    // phones and small tablets: a lighter shadow map, and quality steps down sooner
+    this.mobile = !!window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+    this.inset = { top: 0, bottom: 0 }; // page furniture over the top and bottom of the canvas, in pixels
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(this.theme.haze, this.studio ? 0.03 : 0.011);
@@ -104,7 +107,7 @@ export class Stage {
     const key = new THREE.DirectionalLight(t.key, 3.4);
     key.position.set(6.5, 9, 5.5); // well off to one side, so every plate has a lit face and a dark one
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.setScalar(this.mobile ? 1024 : 2048);
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.02;
     const c = key.shadow.camera;
@@ -344,11 +347,24 @@ export class Stage {
     this.composer.setPixelRatio(this.pixelRatio);
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
-    // keep the whole robot in frame on tall, narrow screens
-    this.fit = this.camera.aspect < 1 ? 1 / Math.max(0.5, this.camera.aspect) : 1;
+    // keep the whole robot in frame on tall, narrow screens, and inside the clear space
+    // between the title block and the controls on small ones
+    const free = Math.max(0.3, 1 - (this.inset.top + this.inset.bottom) / h);
+    this.fit = Math.max(this.camera.aspect < 1 ? 1 / Math.max(0.5, this.camera.aspect) : 1, 0.8 / free);
+    const shift = Math.round((this.inset.bottom - this.inset.top) / 2);
+    if (shift) this.camera.setViewOffset(w, h, 0, shift, w, h);
+    else if (this.camera.view) this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.width = w;
     this.height = h;
+  }
+
+  // The robot is centred in what is left of the canvas once this much is covered top and bottom.
+  setInsets(top, bottom) {
+    if (Math.abs(top - this.inset.top) < 1 && Math.abs(bottom - this.inset.bottom) < 1) return;
+    this.inset.top = top;
+    this.inset.bottom = bottom;
+    this.resize();
   }
 
   setQuality(q) {
@@ -443,9 +459,15 @@ export class Stage {
     else this.renderer.render(this.scene, this.camera);
     // step quality down on machines that cannot keep up
     this.frameMs = this.frameMs * 0.95 + dt * 1000 * 0.05;
-    if (this.frameMs > 42 && this.autoQuality !== false) {
+    if (this.frameMs > (this.mobile ? 34 : 42) && this.autoQuality !== false) {
       this.slowFor += dt;
-      if (this.slowFor > 3 && this.quality > 1) {
+      if (this.slowFor > 3 && this.mobile && this.pixelRatio > 1.5) {
+        // on a phone, a softer picture comes first: it keeps the glow and the shadows
+        this.pixelRatio = 1.5;
+        this.resize();
+        this.slowFor = 0;
+        this.frameMs = 20;
+      } else if (this.slowFor > 3 && this.quality > 1) {
         this.setQuality(this.quality - 1);
         this.slowFor = 0;
         this.frameMs = 20;
