@@ -12,8 +12,9 @@ import { loadPartModels } from './framework/partmodels.js';
 import { buildSentinel, SECTIONS } from './sentinel/model.js';
 import { loadBlenderSentinel, buildFromBlender, blenderForms, useBakedShading } from './sentinel/blender.js';
 import { buildEffects } from './sentinel/effects.js';
+import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
 import { buildAudio } from './sentinel/audio.js';
-import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, CHAPTERS, SPEC } from './sentinel/config.js';
+import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, CHAPTERS, SPEC, ROUTES, KITS, formsForKit } from './sentinel/config.js';
 
 const query = new URLSearchParams(location.search);
 const pick = (key, table, fallback) => (table[query.get(key)] ? query.get(key) : fallback);
@@ -39,15 +40,22 @@ const paint = new Paint(ROLES, LINES, firstLine);
 // page falls back to it if the model file cannot be loaded.
 const gltf = query.get('model') === 'coded' ? null : await loadBlenderSentinel('./models/sentinel.glb').catch((err) => (console.warn('Blender model did not load, using the coded Sentinel', err), null));
 const model = gltf ? buildFromBlender(rig, paint.mats, gltf) : buildSentinel(rig, paint.mats);
-const forms = new Forms(rig, gltf ? blenderForms(FORMS) : FORMS, pick('form', FORMS, 'sentinel'));
+// how the wings and the ignition boosters share the model: ?kit=wings | jet | boosters (see config)
+const kit = KITS[query.get('kit')] || KITS.default;
+addBoosters(rig, paint.mats, kit); // real parts, so they must exist before the forms measure him
+const winged = kit !== 'boosters';
+if (!winged) Object.assign(METERS.find((x) => x.id === 'span'), { label: 'Booster burn', unit: '%' });
+const sections = [...SECTIONS.filter((s) => winged || s.id !== 'wings'), BOOSTER_SECTION];
+const forms = new Forms(rig, formsForKit(gltf ? blenderForms(FORMS) : FORMS, kit), pick('form', FORMS, 'sentinel'));
 const walker = new Walker(rig, forms);
 const behaviour = new Behaviour(forms);
 stage.scene.add(rig.root);
-const effects = buildEffects({ rig, stage, paint, forms, behaviour });
+const effects = buildEffects({ rig, stage, paint, forms, behaviour, kit });
+const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit });
 if (gltf) useBakedShading(paint.mats, stage.scene);
 
-const chapters = CHAPTERS.map((c) => {
-  const s = SECTIONS.find((x) => x.id === c.section);
+const chapters = CHAPTERS.map((c) => (!winged && c.section === 'wings' ? { ...c, id: 'boosters', section: 'boosters' } : c)).map((c) => {
+  const s = sections.find((x) => x.id === c.section);
   return { ...c, label: c.label || s.label, lines: c.lines || s.lines, view: c.view || s.view };
 });
 
@@ -60,12 +68,20 @@ const app = {
   caption: null,
   wings: query.get('wings') !== 'folded',
 };
+if (!winged) delete app.wings; // no feathered wings: nothing to spread, fold or play a wing sound for
 let wingVel = 0; // how fast the wings are moving, so they ease in and out and can turn round mid-way
 let homing = false; // true while he flies himself back to the pad
 let cine = null; // the camera move while he transforms
 let wasBursting = false; // was a full transformation playing last frame
 let camFree = false; // the user took the camera in the vehicle form: no chase view or camera move until the next form change
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
+// flying on his own: which route he is on, which point he is heading for, and his speed boosts
+const pilot = { route: null, leg: 0, turning: false, sinceBurst: 9, pending: -1, shift: false };
+function speedBurst() {
+  walker.kick = 1;
+  pilot.sinceBurst = 0;
+  arsenal.burst(walker.heading);
+}
 
 // ---- HUD -------------------------------------------------------------------------------
 const hud = new Hud(
@@ -75,7 +91,7 @@ const hud = new Hud(
     code: 'SENTINEL · SN-01',
     banner: 'S E N T I N E L · S N - 0 1',
     credit: 'Kyvern Sentinel SN-01 · design and direction by Karl Salvador · built with Claude · <a href="./portrait/">portrait render</a>',
-    sections: SECTIONS,
+    sections,
     forms: FORMS,
     lines: LINES,
     states: STATES,
@@ -101,6 +117,7 @@ const hud = new Hud(
   },
 );
 if (query.get('hud') === '0') document.body.classList.add('bare');
+if (!winged) hud.menuButtons.wings.b.style.display = 'none'; // no feathered wings to spread or fold
 
 // ---- the public controls (also used by the HUD) ---------------------------------------------
 const api = {
@@ -128,6 +145,17 @@ const api = {
       setOpen('overview', null);
       behaviour.surge = 1;
       if (id !== 'vehicle') homing = true; // fly back to the pad and land
+      if (forms.from === 'vehicle') {
+        // he may be a long way out. The floor is the same everywhere, so slide the whole view back
+        // by whole floor plates: nothing is seen to move, and the pad is close again to land on
+        const sx = Math.round(rig.root.position.x / 30) * 30;
+        const sz = Math.round(rig.root.position.z / 30) * 30;
+        for (const v of [rig.root.position, stage.camera.position, stage.controls.target]) {
+          v.x -= sx;
+          v.z -= sz;
+        }
+      }
+      pilot.route = null;
       const homeAz = Math.atan2(stage.homeDir.x, stage.homeDir.z);
       const homeEl = Math.asin(stage.homeDir.y);
       if (FORMS[id].burst != null || FORMS[forms.from].burst != null) {
@@ -147,6 +175,7 @@ const api = {
   setState(id) {
     id = STATE_ALIAS[id] || id;
     if (!STATES[id]) return;
+    if (id !== app.state && STATES[id].jet?.burst && forms.current === 'vehicle' && !forms.busy) pilot.pending = 0.6; // the boosters catch, then he surges
     app.state = id;
     hud.setState(id);
   },
@@ -156,6 +185,7 @@ const api = {
   },
   // true spreads the wings, false folds them away behind his back
   setWings(open) {
+    if (!winged) return;
     app.wings = !!open;
     hud.setWings(app.wings);
     if (app.wings) behaviour.surge = Math.max(behaviour.surge, 0.6);
@@ -304,6 +334,13 @@ canvas.addEventListener('pointermove', (e) => {
   canvas.style.cursor = hit ? 'pointer' : 'grab';
 });
 canvas.addEventListener('pointerleave', () => (hovered = null));
+// H hands the jet back to him: he picks his route up again from where he is
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyH' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  walker.pilot = false;
+  camFree = false;
+  pilot.route = null;
+});
 // in the vehicle form a double-click (or double tap) hands the camera back to the chase view
 function lookHome() {
   if (forms.current === 'vehicle' && camFree) camFree = false;
@@ -365,6 +402,7 @@ function labels(dt) {
     if (scr.visible && alpha > 0.05) out.push({ key, text, ax: scr.x, ay: scr.y, sub, alpha });
   };
   for (const p of rig.parts.values()) {
+    if (!winged && /^(wingdrive|blades)_/.test(p.id)) continue; // the feathered wings are not fitted
     if (!p.pivot.visible) continue; // folded away in this form (the jet's nose and engine pods while he stands)
     // the pieces of a part are only named when that one part is open, never in a full teardown
     if (p === app.openPart && p.sub > 0.05) {
@@ -437,7 +475,7 @@ function telemetry(dt) {
     servo: { value: Math.round(busy * 100), bars: load },
     hyd: { value: Math.round(182 + busy * 46 + Math.sin(performance.now() / 900) * 3), level: 0.55 + busy * 0.4 },
     thrust: { value: Math.round(Math.min(1, thrust) * 76), level: thrust },
-    span: { value: (1.3 + 6.1 * Math.min(1, spanDeg / 86) * wing).toFixed(1), level: (spanDeg / 110) * wing },
+    span: winged ? { value: (1.3 + 6.1 * Math.min(1, spanDeg / 86) * wing).toFixed(1), level: (spanDeg / 110) * wing } : { value: Math.round(arsenal.power * 100), level: arsenal.power, hot: arsenal.power > 0.85 },
     alt: { value: ((forms.height + walker.alt) * 34 + rig.lift).toFixed(1), level: (forms.height + walker.alt) / 11 },
     speed: { value: Math.round(speed), level: speed / 900 },
     cell: { value: Math.round(battery), level: battery / 100 },
@@ -470,16 +508,63 @@ function tick(real) {
   // The fighter jet flies a patrol circuit on its own; leaving it, he flies back to the pad and lands
   const cruise = forms.current === 'vehicle' && forms.params.fly > 0.85 ? 1 : 0;
   // until you take the controls; then he goes where you fly him
-  // the state sets how he flies it: speed, turns, height and boosters
-  const jet = { speed: 0.8, turn: 0.42, alt: 0, weave: 0, jink: 0, boost: 0, thrust: 1, ...st.jet };
+  // the state sets how he flies it: which route, how fast, and what the boosters do
+  const jet = { speed: 0.8, route: 'eight', weave: 0, jink: 0, boost: 0, thrust: 1, burst: 0, roll: 0, ...st.jet };
   const jink = jet.jink ? Math.sign(Math.sin(time * 1.3)) * Math.max(0, Math.abs(Math.sin(time * 1.3)) - 0.55) * 2.6 : 0;
+  pilot.sinceBurst += dt;
+  let steer = 0;
+  let aligned = false;
+  if (cruise && !walker.pilot) {
+    const route = ROUTES[jet.route] || ROUTES.eight;
+    const at = rig.root.position;
+    if (pilot.route !== jet.route) {
+      // a new route: head for the nearest point that is not right under him
+      pilot.route = jet.route;
+      let best = Infinity;
+      route.forEach(([x, z], i) => {
+        const d = Math.hypot(x - at.x, z - at.z);
+        if (d > 12 && d < best) {
+          best = d;
+          pilot.leg = i;
+        }
+      });
+    }
+    const pace = Math.max(4, Math.abs(walker.speed));
+    const radius = pace / 1.3; // the tightest circle he can turn at this speed
+    for (let tries = 0; tries < route.length; tries++) {
+      const [x, z] = route[pilot.leg % route.length];
+      const d = Math.hypot(x - at.x, z - at.z);
+      const off = Math.atan2(Math.sin(Math.atan2(x - at.x, z - at.z) - walker.heading), Math.cos(Math.atan2(x - at.x, z - at.z) - walker.heading));
+      // reached, or so close beside him that he would only circle it: on to the next point
+      if (d < Math.max(5, pace * 0.6) || (d < radius * 2 && Math.abs(off) > 1.3)) pilot.leg++;
+      else break;
+    }
+    const [tx, tz, talt] = route[pilot.leg % route.length];
+    const diff = Math.atan2(Math.sin(Math.atan2(tx - at.x, tz - at.z) - walker.heading), Math.cos(Math.atan2(tx - at.x, tz - at.z) - walker.heading));
+    steer = Math.max(-1, Math.min(1, diff * 2.2));
+    walker.auto.alt = talt;
+    aligned = Math.abs(diff) < 0.16 && Math.hypot(tx - at.x, tz - at.z) > 26;
+    // a speed boost as he rolls out of each turn onto a straight leg
+    if (Math.abs(diff) > 0.6) pilot.turning = true;
+    if (jet.burst && pilot.turning && aligned && pilot.sinceBurst > 2.2 && walker.boost > 0.8) {
+      pilot.turning = false;
+      speedBurst();
+    }
+  } else walker.auto.alt = null;
+  // flown by hand: Shift gives the same speed boost each time it is pressed
+  const shift = walker.pad.boost > 0 || walker.held.has('ShiftLeft') || walker.held.has('ShiftRight');
+  if (shift && !pilot.shift && cruise && pilot.sinceBurst > 1) pilot.pending = Math.max(pilot.pending, walker.boost > 0.8 ? 0.01 : 0.55);
+  pilot.shift = shift;
+  if (pilot.pending > 0) {
+    pilot.pending -= dt;
+    if (pilot.pending <= 0 && cruise) speedBurst();
+  }
   walker.auto.fwd = walker.pilot ? 0 : cruise * jet.speed;
-  walker.auto.turn = walker.pilot ? 0 : cruise * (jet.turn + jet.weave * Math.sin(time * 0.55) + jet.jink * jink);
-  walker.auto.alt = cruise ? jet.alt : null;
+  walker.auto.turn = walker.pilot ? 0 : cruise * Math.max(-1, Math.min(1, steer + jet.weave * Math.sin(time * 0.55) + jet.jink * jink));
   walker.auto.boost = cruise ? jet.boost * (jet.jink ? 0.4 + 0.6 * (Math.sin(time * 0.9) > 0.3) : 1) : 0;
-  // combat: a barrel roll every few seconds
+  // combat and full throttle: a barrel roll every few seconds
   const rollAt = time % 6.5;
-  const barrel = cruise && jet.jink && !walker.pilot && rollAt < 1.2 ? (1 - Math.cos((Math.PI * rollAt) / 1.2)) * Math.PI : 0;
+  const barrel = cruise && (jet.jink || jet.roll) && !walker.pilot && rollAt < 1.2 ? (1 - Math.cos((Math.PI * rollAt) / 1.2)) * Math.PI : 0;
   if (homing && !cruise) {
     const k = 1 - Math.exp(-1.6 * dt);
     rig.root.position.x -= rig.root.position.x * k;
@@ -495,12 +580,12 @@ function tick(real) {
     else if (!walker.steering) stage.goal = { az: walker.heading + Math.PI - 0.62, el: 0.36 };
   }
   // turbo: the view widens a little as he surges forward
-  const fov = 30 + 10 * walker.boost;
+  const fov = 30 + 10 * walker.boost + 9 * walker.kick;
   if (Math.abs(stage.camera.fov - fov) > 0.01) {
     stage.camera.fov = fov;
     stage.camera.updateProjectionMatrix();
   }
-  effects.turbo = walker.boost;
+  effects.turbo = Math.max(walker.boost, flying ? 0 : behaviour.cur.fire);
   stage.padHold = flying;
   walker.update(dt, flying);
   behaviour.update(dt, st, flying ? 0.3 : 1);
@@ -551,8 +636,9 @@ function tick(real) {
   model.reactor.scale.setScalar(1 + 0.06 * Math.sin(time * 3) + behaviour.surge * 0.25);
   paint.mats.core.emissiveIntensity = glowBase.core * behaviour.core;
   paint.mats.glow.emissiveIntensity = glowBase.glow * behaviour.seam;
-  paint.mats.thrust.emissiveIntensity = (p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0)) * (flying ? jet.thrust : 1) + behaviour.cur.beat * 1.2 + walker.boost * 4;
+  paint.mats.thrust.emissiveIntensity = (p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0)) * (flying ? jet.thrust : 1) + behaviour.cur.beat * 1.2 + walker.boost * 4 + behaviour.cur.fire * 3;
   effects.update(dt, time);
+  arsenal.update(dt, time, { flying, fly: p.fly, boost: walker.boost, fire: behaviour.cur.fire, overdrive: behaviour.cur.beat, heading: walker.heading, speed: walker.speed, open: rig.isOpen() });
 
   const hover = flying ? Math.sin(time * 1.6) * 0.06 : 0;
   rig.tilt.position.y = (model.hip || 1.98) + forms.height + walker.alt + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * calmW + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
@@ -575,10 +661,10 @@ function tick(real) {
     const sec = rig.sections.get(app.section);
     if (forms.busy) caption = ['Transforming', `${FORMS[forms.from].label} to ${FORMS[forms.current].label}`];
     else if (app.openPart) caption = [app.openPart.label, `${app.openPart.note} ${app.openPart.subs.length} pieces.`];
-    else if (app.section === 'teardown') caption = ['Teardown', app.teardownLevel > 1 ? 'Every piece of every part spread out' : `All ${rig.parts.size} parts apart, each split at its joint`];
+    else if (app.section === 'teardown') caption = ['Teardown', app.teardownLevel > 1 ? 'Every piece of every part spread out' : `All ${shown.length} parts apart, each split at its joint`];
     else if (sec) caption = [sec.label, `${sec.lines.join(' · ')} · ${sec.parts.length} parts`];
-    else if (Math.abs(wingVel) > 0.03) caption = ['Wings', wingGoal ? 'Arm swinging up, blades fanning out' : 'Blades stacking, arm stowing behind his back'];
-    else if (flying && walker.pilot) caption = [walker.boost > 0.3 ? 'Turbo' : 'Flying', 'W/S speed · A/D turn · E/Q climb and dive · Shift turbo · double-click to look round'];
+    else if (winged && Math.abs(wingVel) > 0.03) caption = ['Wings', wingGoal ? 'Arm swinging up, blades fanning out' : 'Blades stacking, arm stowing behind his back'];
+    else if (flying && walker.pilot) caption = [walker.kick > 0.3 ? 'Speed boost' : walker.boost > 0.3 ? 'Turbo' : 'Flying', 'W/S speed · A/D turn · E/Q climb and dive · Shift boost · H hands him back the controls'];
     else if (walker.steering) caption = [walker.boost > 0.3 ? 'Sprinting' : 'Walking', 'Under your control · Shift for the turbo boosters'];
     else if (homing && flying) caption = ['Returning', 'Flying back to the pad'];
     else if (cruise && camFree) caption = [`${FORMS[forms.current].label} form`, 'Free camera: drag to look round him · double-click for the chase view'];
@@ -604,7 +690,8 @@ function tick(real) {
 
 hud.setForm(forms.current);
 hud.setSpeed(app.speed);
-hud.setParts(rig.parts.size, [...rig.parts.values()].reduce((n, q) => n + q.subs.length, 0));
+const shown = [...rig.parts.values()].filter((q) => (winged || !/^(wingdrive|blades)_/.test(q.id)));
+hud.setParts(shown.length, shown.reduce((n, q) => n + q.subs.length, 0));
 hud.setLine(paint.current, paint.line().roles.glow);
 hud.setState(app.state);
 hud.setWings(app.wings);

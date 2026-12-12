@@ -29,6 +29,7 @@ export class Walker {
     this.alt = 0; // extra height while flying, from climbing and diving
     this.climbRate = 0;
     this.boost = 0; // 0..1, how hard the turbo boosters are firing
+    this.kick = 0; // a speed boost in the air: set to 1 by the page, fades by itself
     this.pilot = false; // true once the user flies him: he stops flying his own circuit
     this.onStart = null;
     window.addEventListener('keydown', (e) => {
@@ -66,22 +67,26 @@ export class Walker {
     const boostGoal = Math.max(want.boost > 0 ? 1 : 0, flying ? this.auto.boost : 0);
     this.boost = damp(this.boost, boostGoal, want.boost > 0 ? 5 : 2.5, dt);
     this.climbRate = damp(this.climbRate, climb, 4, dt);
+    const altBefore = this.alt;
     this.alt = flying ? Math.max(-1.6, Math.min(CEILING, this.alt + this.climbRate * 3.2 * (1 + this.boost) * dt)) : damp(this.alt, 0, 3, dt);
     // flying on his own, he eases to the height the state asks for
     if (flying && !this.pilot && !climb && this.auto.alt != null) this.alt = damp(this.alt, this.auto.alt, 0.8, dt);
+    // how fast he is really rising or sinking, so his nose follows it whoever is flying
+    this.vz = damp(this.vz || 0, flying && dt > 0 ? (this.alt - altBefore) / dt : 0, 4, dt);
     this.fwd = damp(this.fwd, fwd, 6, dt);
     this.turn = damp(this.turn, turn, 7, dt);
 
     const root = this.rig.root;
     // the turbo boosters: two and a half times the speed in the air, a sprint on foot
-    const pace = (flying ? 5.2 : fwd < 0 ? 1.0 : 1.7) * (1 + this.boost * (flying ? 1.5 : 0.9));
+    this.kick = flying ? damp(this.kick, 0, 0.9, dt) : 0;
+    const pace = (flying ? 5.2 : fwd < 0 ? 1.0 : 1.7) * (1 + this.boost * (flying ? 1.5 : 0.9)) * (1 + this.kick * 1.3);
     this.heading += this.turn * (flying ? 1.3 : 1.7) * dt;
     this.speed = this.fwd * pace;
     root.position.x += Math.sin(this.heading) * this.speed * dt;
     root.position.z += Math.cos(this.heading) * this.speed * dt;
     const r = Math.hypot(root.position.x, root.position.z);
-    const range = flying ? this.range * 3 : this.range; // he has the whole sky in the air
-    if (r > range) root.position.multiplyScalar(range / r);
+    // on foot he stays near the pad; in the air there is no edge, so he never slides round one
+    if (!flying && r > this.range) root.position.multiplyScalar(this.range / r);
     root.rotation.y = this.heading;
 
     const walking = !flying && this.moving;
@@ -113,13 +118,13 @@ export class Walker {
     // flying, the whole body banks into turns and dips its nose a little at speed (the page applies
     // it to the tilt group, so it works whatever shape the form is)
     // and pitches up to climb, down to dive
-    this.bank = flying ? { pitch: 0.06 * this.fwd - 0.32 * this.climbRate, roll: -0.4 * this.turn * (1 + 0.4 * this.boost) } : { pitch: 0, roll: 0 };
+    this.bank = flying ? { pitch: 0.06 * this.fwd - Math.max(-0.5, Math.min(0.5, 0.1 * this.vz)), roll: -0.4 * this.turn * (1 + 0.4 * this.boost) } : { pitch: 0, roll: 0 };
   }
 }
 
 // Idle life and the states. `state` is one entry of the model's STATES: numbers that set how
 // he looks and lights up, plus an optional `pose` of extra joint rotation in degrees.
-const NUM = { pulse: 1, level: 1, look: 1, sway: 1, lean: 0, spin: 1, tiltHead: 0, talk: 0, scan: 0, flare: 0, beat: 0, drop: 0 };
+const NUM = { pulse: 1, level: 1, look: 1, sway: 1, lean: 0, spin: 1, tiltHead: 0, talk: 0, scan: 0, flare: 0, beat: 0, drop: 0, fire: 0 };
 const RAD = Math.PI / 180;
 
 export class Behaviour {
