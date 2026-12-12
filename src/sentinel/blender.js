@@ -42,7 +42,7 @@ const SIDE = [
   { id: 'hand', parent: 'forearm', label: 'Hand', section: 'arms', explode: [0, -0.26, 0], note: 'Wrist and four-finger hand.' },
   { id: 'thigh', parent: 'pelvis', label: 'Thigh', section: 'legs', explode: [0.24, -0.34, 0], note: 'Hip joint in bronze, armour front and back.' },
   { id: 'knee', parent: 'thigh', label: 'Knee and shin', section: 'legs', explode: [0, -0.34, 0], note: 'Knee drum, shin shell with the bronze V, pistons behind.' },
-  { id: 'boot', parent: 'knee', label: 'Boot', section: 'boots', explode: [0, -0.3, 0], note: 'Ankle, toe cap and heel.' },
+  { id: 'boot', parent: 'knee', label: 'Boot', section: 'boots', explode: [0, -0.3, 0], note: 'Striker foot: a low wedge that splits into two bronze-edged toe blades, with a raked heel spur and a light line down each side.' },
   { id: 'nacelle', parent: 'pelvis', label: 'Engine pod', section: 'legs', explode: [0.4, 0, 0], stowed: true, note: 'Jet engine nacelle: shell, intake ring and tail fin. Folded away at the hip until he transforms.' },
   { id: 'wingdrive', parent: 'chest', label: 'Wing drive', section: 'wings', explode: [0.4, 0.35, -0.45], pivot: [0.26, 0.42, 0.42], note: 'Arm and bronze spar that carry the fan, with four rotors.' },
 ];
