@@ -11,7 +11,7 @@ Two folders. `src/framework/` is the reusable part. `src/sentinel/` is this robo
 | `paint.js` | One material per role (armour, frame, trim, glow ...) and the colour lines that repaint them with a sweep. |
 | `motion.js` | `Walker` (keys, touch pad, walk cycle, flying) and `Behaviour` (breathing, looking at the pointer, the four states). |
 | `stage.js` | Renderer, camera, lights, floor, city backdrop, bloom. Drops quality by itself on slow machines. |
-| `tour.js` | Timed chapters. |
+| `tour.js` | A guided run of steps: plays on its own, pauses, steps forward and back. |
 | `hud.js` | Everything drawn in the page around the robot. |
 | `shapes.js` | Helpers for flat-faced metal parts: `plate`, `loft`, `box`, `disc`, `ring`, `beam`. |
 | `partmodels.js` | Swaps a coded part for a finished 3D model, one part at a time. |
@@ -19,7 +19,7 @@ Two folders. `src/framework/` is the reusable part. `src/sentinel/` is this robo
 ## The Sentinel
 
 - `model.js` builds the 26 parts from the locked design. Left and right are built once and mirrored.
-- `config.js` holds the paint roles, colour lines, forms, states and tour chapters. Most changes to how he looks or moves are a few numbers here.
+- `config.js` holds the paint roles, colour lines, forms, states and the tour list (`TOUR`: part, what it does, view). Most changes to how he looks or moves are a few numbers here.
 
 ### Add a part
 

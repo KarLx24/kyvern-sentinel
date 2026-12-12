@@ -307,3 +307,34 @@ html, body { overscroll-behavior: none; }
 .sound:hover { color: var(--fg); }
 .sound:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 900px) { .sound { padding: 8px; } .sound span { display: none; } }
+
+/* ---- Guided disassembly: the part card gains a step count, a description and step buttons ---- */
+.partcard.tour { width: 300px; pointer-events: auto; }
+/* the tour card takes the left side: the parts list steps aside until the tour ends */
+.sections { transition: opacity 0.2s; }
+#hud:has(.partcard.tour.on) .sections { opacity: 0; pointer-events: none; }
+#hud:has(.partcard.tour.on) .sections .sec { pointer-events: none; }
+.partcard .job { color: var(--fg); font-size: 13px; line-height: 1.45; margin: 0 0 6px; }
+.partcard.tour .note { font-size: 11.5px; line-height: 1.4; }
+.partcard.tour ol { max-height: 92px; overflow: hidden; }
+.partcard.tour .x { all: unset; display: grid; position: absolute; right: 4px; top: 4px; width: 34px; height: 34px; place-items: center; color: var(--dim); font-size: 13px; cursor: pointer; }
+.stepnav { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 11px; }
+.stepnav button { all: unset; box-sizing: border-box; pointer-events: auto; cursor: pointer; text-align: center; padding: 8px 4px; border-radius: 8px; font: 600 12px var(--sans); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.stepnav button:hover { background: rgba(255, 255, 255, 0.06); }
+.stepnav button.go { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.stepnav button[disabled] { opacity: 0.35; pointer-events: none; }
+@media (max-width: 900px), (max-height: 540px) {
+  .partcard.tour { width: auto; padding: 9px 13px 10px; }
+  .partcard.tour h2 { margin: 2px 0 4px; }
+  .partcard.tour .job { font-size: 12.5px; line-height: 1.38; margin-bottom: 4px; padding-right: 0; }
+  .partcard.tour .note { font-size: 11px; }
+  .partcard.tour .x { width: 40px; height: 40px; font-size: 14px; }
+  .stepnav { margin-top: 8px; }
+  .stepnav button { padding: 11px 4px; }
+}
+/* phone on its side: the card sits on the left and leaves him the rest of the screen */
+@media (max-height: 540px) and (orientation: landscape) {
+  .partcard.tour { right: auto; width: min(44vw, 330px); }
+  .partcard.tour .note { display: none; }
+  .stepnav button { padding: 8px 4px; }
+}

@@ -40,7 +40,7 @@ export class Stage {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     // phones and small tablets: a lighter shadow map, and quality steps down sooner
     this.mobile = !!window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
-    this.inset = { top: 0, bottom: 0 }; // page furniture over the top and bottom of the canvas, in pixels
+    this.inset = { top: 0, bottom: 0, left: 0 }; // page furniture over the top and bottom of the canvas, in pixels
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(this.theme.haze, this.studio ? 0.03 : 0.011);
@@ -353,7 +353,8 @@ export class Stage {
     const free = Math.max(0.3, 1 - (this.inset.top + this.inset.bottom) / h);
     this.fit = Math.max(this.camera.aspect < 1 ? 1 / Math.max(0.5, this.camera.aspect) : 1, 0.8 / free);
     const shift = Math.round((this.inset.bottom - this.inset.top) / 2);
-    if (shift) this.camera.setViewOffset(w, h, 0, shift, w, h);
+    const side = Math.round(this.inset.left / 2); // a card down the left side: he stands in the middle of what is left
+    if (shift || side) this.camera.setViewOffset(w, h, -side, shift, w, h);
     else if (this.camera.view) this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.width = w;
@@ -361,8 +362,9 @@ export class Stage {
   }
 
   // The robot is centred in what is left of the canvas once this much is covered top and bottom.
-  setInsets(top, bottom) {
-    if (Math.abs(top - this.inset.top) < 1 && Math.abs(bottom - this.inset.bottom) < 1) return;
+  setInsets(top, bottom, left = 0) {
+    if (Math.abs(top - this.inset.top) < 1 && Math.abs(bottom - this.inset.bottom) < 1 && Math.abs(left - this.inset.left) < 1) return;
+    this.inset.left = left;
     this.inset.top = top;
     this.inset.bottom = bottom;
     this.resize();

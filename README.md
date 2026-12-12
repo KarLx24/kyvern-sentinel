@@ -16,7 +16,7 @@ Live: https://kyvern.sentinel.arklonlabs.com
 - **State**: Guard, Scan (head sweep with the visor beam), Combat (guard up, wings flared), Overdrive (reactor at full, wings beating), Full Throttle (rocket racks up, guns, rockets and flares firing) and Standby (powered down, wings stowed). In Fighter jet form each state flies its own route: Guard a figure of eight, Scan search lanes, Combat crossing legs with barrel rolls, Overdrive long dashes with the ignition boosters lit and a speed boost on every leg, Full Throttle attack runs with every launcher firing.
 - **Walk**: W A S D or the arrow keys (a touch pad shows on phones). In Fighter jet form the same keys fly him: W/S speed, A/D turn, E/Q climb and dive, Shift lights the boosters and gives a speed boost, H hands the controls back to him. There is no edge to the sky. Drag to look round him while he flies, and double-click for the chase view again.
 - **Sound**: every action has its own sound effect (transformation, each part locking in, states, boosters, sonic boom, turbines, footsteps, wings, teardown, colour change, menu clicks). The switch is top right, or press M. Sound starts after your first click, as browsers require, and your choice is remembered.
-- **Tour**: the chips under the title play short chapters. Drag to turn, scroll to zoom, double-click to reset.
+- **Tour**: the Tour button takes him apart one part at a time, from the outside in. Each step shows a card saying what the part does and what it is made of, with Back, Pause and Next; the last step is every part apart, then he is rebuilt. Drag to turn, scroll to zoom, double-click to reset.
 
 ## Run it
 

@@ -182,16 +182,34 @@ export const STATES = {
 // names Kyvern's own UI used before
 export const STATE_ALIAS = { idle: 'guard', listening: 'scan', thinking: 'scan', speaking: 'overdrive' };
 
-// The tour. Each chapter opens one section and reads out two lines. `view` is [azimuth, elevation].
-export const CHAPTERS = [
-  { id: 'helm', section: 'helm', seconds: 7 },
-  { id: 'core', section: 'core', seconds: 7, surge: true },
-  { id: 'wings', section: 'wings', seconds: 8 }, // with the boosters kit the page plays the boosters here instead
-  { id: 'arms', section: 'arms', seconds: 7 },
-  { id: 'legs', section: 'legs', seconds: 7 },
-  { id: 'teardown', label: 'Teardown', lines: ['Every part apart', 'Turntable 330°'], seconds: 12, teardown: true, view: [0.5, 0.14] },
-  { id: 'launch', label: 'Launch', lines: ['Fighter jet form', 'Flying the patrol route'], seconds: 14, form: 'vehicle', view: [1.0, 0.16] },
+// The tour: he comes apart one part at a time, from the outside in, and each part gets a card.
+// `part` is a part id without its side (both sides leave together). `job` says what the part does;
+// the card also shows the part's own note and its pieces, which come from the model itself.
+// `view` is [azimuth, elevation]: the camera turns to it, and never zooms in. Parts the model
+// in use does not have are skipped, and any part not listed here is still taken off, first.
+export const TOUR = [
+  { part: 'blades', label: 'Wing blades', view: [2.6, 0.18], job: 'The feathers of his wings. They fan out to fly and stack flat behind his back to stow.' },
+  { part: 'wingdrive', label: 'Wing drives', view: [2.6, 0.18], job: 'The powered arms that swing the wings up and hold them against the air.' },
+  { part: 'booster', label: 'Ignition boosters', view: [2.6, 0.18], job: 'His main engines. They ride on his back, light up in Overdrive and Full Throttle, and fly out to the wing roots when he becomes the jet.' },
+  { part: 'pauldron', label: 'Pauldrons', view: [0.75, 0.2], job: 'Shoulder armour. It takes hits meant for the joint underneath and lifts clear when he raises his arms.' },
+  { part: 'hand', label: 'Hands', view: [0.9, 0.08], job: 'What he grips and strikes with. The wrist turns and each finger closes on its own.' },
+  { part: 'forearm', label: 'Forearms', view: [0.9, 0.08], job: 'The heaviest part of the arm. It bends at the elbow and its gauntlet is his guard in Combat.' },
+  { part: 'upperarm', label: 'Upper arms', view: [0.9, 0.08], job: 'They carry the forearm and pass the swing of the shoulder down the arm.' },
+  { part: 'shoulder', label: 'Shoulders', view: [0.75, 0.2], job: 'The joints the arms hang from. They let each arm swing forward, back and out to the side.' },
+  { part: 'helm', label: 'Helm', view: [0.45, 0.16], job: 'His head. It holds the eyes and sensors, and turns to follow what he is watching.' },
+  { part: 'core', label: 'Core', view: [0.2, 0.08], surge: true, job: 'The reactor that powers everything. Every seam light on his body is fed from here.' },
+  { part: 'prow', label: 'Prow', view: [0.2, 0.08], job: 'The nose of the jet, folded inside his chest until he transforms.' },
+  { part: 'backunit', label: 'Back unit', view: [2.6, 0.18], job: 'The pack on his back. It vents heat from the core and carries his flight hardware.' },
+  { part: 'chest', label: 'Chest', view: [-0.6, 0.12], job: 'The strongest part of his frame. It houses the core, and the head, both arms and the boosters all mount to it.' },
+  { part: 'abdomen', label: 'Abdomen', view: [-0.6, 0.12], job: 'His waist. It lets him lean and twist, and carries power and coolant between chest and hips.' },
+  { part: 'boot', label: 'Boots', view: [0.7, -0.04], job: 'His feet. They spread his weight on the ground and the ankles keep him level.' },
+  { part: 'shin', label: 'Shins', view: [0.55, -0.02], job: 'The lower leg. It takes the shock of every step.' },
+  { part: 'knee', label: 'Knees and shins', view: [0.55, -0.02], job: 'The lower leg. The knee bends one way only and the shin takes the shock of every step.' },
+  { part: 'nacelle', label: 'Engine pods', view: [0.55, -0.02], job: 'The jet engine pods, folded away at the hips until he transforms.' },
+  { part: 'thigh', label: 'Thighs', view: [0.55, -0.02], job: 'The strongest limbs he has. They swing from the hips and carry his whole weight.' },
+  { part: 'pelvis', label: 'Pelvis', view: [0.5, 0.1], job: 'The last part standing. Both legs and the waist join here, so every step he takes passes through it.' },
 ];
+export const TOUR_SECONDS = 6.5; // how long each step holds when the tour plays on its own
 
 // The data plate: what he is. Shown along the top and in the machinery panel.
 export const SPEC = {

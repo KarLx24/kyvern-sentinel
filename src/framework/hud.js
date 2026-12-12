@@ -59,7 +59,12 @@ export class Hud {
       const host = root.getBoundingClientRect();
       const headBottom = headEl.getBoundingClientRect().bottom - host.top;
       root.style.setProperty('--head-b', `${Math.round(headBottom)}px`);
-      if (this.compact.matches && host.height) on.insets(Math.max(0, headBottom), Math.max(0, host.bottom - dockEl.getBoundingClientRect().top));
+      // while the tour card is up it covers more than the dock does: across the bottom of an upright
+      // phone, or down the left side of one held sideways
+      const card = this.partcard.classList.contains('tour') && this.partcard.classList.contains('on') ? this.partcard.getBoundingClientRect() : null;
+      const across = card && card.width > host.width * 0.6;
+      const floor = across ? card.top : dockEl.getBoundingClientRect().top;
+      if (this.compact.matches && host.height) on.insets(Math.max(0, headBottom), Math.max(0, host.bottom - floor), card && !across ? Math.max(0, card.right - host.left) : 0);
       else on.insets(0, 0);
     };
     if (window.ResizeObserver) {
@@ -67,6 +72,7 @@ export class Hud {
       for (const e of [dockEl, headEl]) ro.observe(e);
     }
     window.addEventListener('resize', measure);
+    this.measure = measure;
     requestAnimationFrame(measure);
 
     // data plate along the top: fixed facts first, then what he is doing right now
@@ -187,7 +193,12 @@ export class Hud {
     window.addEventListener('resize', () => this.toggleMenu(null));
 
     // the open part's card has its own close button on small screens
-    this.partcard.addEventListener('click', (e) => e.target.closest('.x') && on.section('overview'));
+    // (and the tour card has its back, pause and next buttons)
+    this.partcard.addEventListener('click', (e) => {
+      const step = e.target.closest('[data-tour]');
+      if (step) on.tour(step.dataset.tour);
+      else if (e.target.closest('.x')) on.section('overview');
+    });
     // the hint fades once the page has been touched
     window.addEventListener('pointerdown', () => root.classList.add('used'), { once: true });
 
@@ -333,12 +344,25 @@ export class Hud {
 
   // Card that lists the pieces of the open part.
   showPart(part) {
+    const wasTour = this.partcard.classList.contains('tour');
+    this.partcard.classList.remove('tour');
     if (!part) {
       this.partcard.classList.remove('on');
+      if (wasTour) this.measure();
       return;
     }
     this.partcard.innerHTML = `<button class="x" aria-label="Close">✕</button><label>${part.sectionLabel || ''}</label><h2>${part.label}</h2><p>${part.note}</p><ol>${part.pieces.map((n) => `<li>${n}</li>`).join('')}</ol>`;
     this.partcard.classList.add('on');
+  }
+
+  // The same card during the tour: which step this is, what the part does, what it is made of,
+  // and the buttons to step back, pause and step on.
+  showStep(s) {
+    const two = (n) => String(n).padStart(2, '0');
+    const last = s.index === s.total - 1;
+    this.partcard.innerHTML = `<button class="x" aria-label="End the tour">✕</button><label>Disassembly · ${two(s.index + 1)} / ${two(s.total)}${s.count > 1 ? ` · ${s.count} parts` : ''}</label><h2>${s.label}</h2><p class="job">${s.job}</p>${s.note ? `<p class="note">${s.note}</p>` : ''}<ol>${s.pieces.map((n) => `<li>${n}</li>`).join('')}</ol><div class="stepnav"><button data-tour="prev"${s.index ? '' : ' disabled'}>◀ Back</button><button data-tour="toggle">${s.playing ? '❚❚ Pause' : '▶ Play'}</button><button data-tour="next" class="go">${last ? 'Rebuild ↺' : 'Next ▶'}</button></div>`;
+    this.partcard.classList.add('on', 'tour');
+    this.measure();
   }
 
   // Labels wired to their parts. `items` is [{ text, ax, ay (the point on the part), lx, ly
