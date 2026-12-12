@@ -890,7 +890,7 @@ def slab(name, yz, width, mat, parent, at=(0, 0, 0), yaw=0.0, inset=0.02, detail
         ob.matrix_basis = Matrix.Identity(4)
 
 
-FEET = str(arg('--feet', 'classic'))
+FEET = str(arg('--feet', os.environ.get('SENTINEL_FEET', 'classic')))
 
 
 def boot(bt, style):
