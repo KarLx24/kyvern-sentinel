@@ -534,13 +534,51 @@ def vents(name, parent, loc, n, size, step, mat=None, rot=(0, 0, 0)):
         box(name, size, mat or F, parent, (loc[0] + step[0] * k, loc[1] + step[1] * k, loc[2] + step[2] * k), rot, bevel=0.003)
 
 
-def lettering(name, text, size, mat, parent, loc, rot=(0, 0, 0), depth=0.006):
-    """Raised lettering that faces the viewer. Only for centre parts: a mirrored side would read backwards."""
+FONTS = ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 'C:/Windows/Fonts/bahnschrift.ttf', 'C:/Windows/Fonts/arialbd.ttf')
+_font = []
+
+
+def font():
+    """A bold face for the lettering, so it reads from across the room (Blender's own if none is found)."""
+    if not _font:
+        path = next((f for f in FONTS if os.path.exists(f)), None)
+        _font.append(bpy.data.fonts.load(path) if path else None)
+    return _font[0]
+
+
+def seat(surface, own_pt, toward, roll=0.0, lift=0.0):
+    """Where a mark sits on a plate: looks along `toward` from `own_pt` (both in the plate's own
+    space, as it was drawn, before its tilt), finds the plate's surface and returns a matrix lying flat on it, X to the reader's
+    right and Y up, `lift` off the metal. So lettering and badges follow the plate's tilt and
+    crown instead of floating in front of it."""
+    bpy.context.view_layer.update()  # the plate's own placement has to be current
+    d = Vector(toward).normalized()
+    # a hair off-centre: a line dead on the centre seam can slip between two faces
+    ok, pos, n, _ = surface.ray_cast(Vector(own_pt) + Vector((1e-4, 0, 1e-4)), d)
+    assert ok, 'no surface under the mark on ' + surface.name
+    pos = surface.matrix_local @ pos
+    n = (surface.matrix_local.to_3x3() @ n).normalized()
+    if n.dot(surface.matrix_local.to_3x3() @ d) > 0:
+        n = -n
+    right = Vector((0, 0, 1)).cross(n).normalized()
+    up = n.cross(right)
+    m = Matrix((right, up, n)).transposed().to_4x4()
+    m.translation = pos + n * lift
+    return m @ Matrix.Rotation(R(roll), 4, 'Z')
+
+
+def lettering(name, text, size, mat, parent, at, depth=0.004, spacing=1.08):
+    """Raised lettering seated on a plate: `at` is a matrix from seat(). Only for centre parts: a
+    mirrored side would read backwards."""
     cu = bpy.data.curves.new(name, 'FONT')
     cu.body = text
     cu.size = size
     cu.extrude = depth
+    cu.space_character = spacing
     cu.align_x = 'CENTER'
+    cu.align_y = 'CENTER'
+    if font():
+        cu.font = font()
     tmp = bpy.data.objects.new(name + ' src', cu)
     ROOT.objects.link(tmp)
     bpy.context.view_layer.update()
@@ -551,9 +589,36 @@ def lettering(name, text, size, mat, parent, loc, rot=(0, 0, 0), depth=0.006):
     ob = bpy.data.objects.new(name, me)
     ROOT.objects.link(ob)
     ob.parent = parent
-    ob.location = loc
-    ob.rotation_euler = (R(90 + rot[0]), R(rot[1]), R(rot[2]))
+    ob.matrix_local = at
     return ob
+
+
+def crest(name, size, parent, at):
+    """The Kyvern crest (from Karl's logo): a tall six-sided frame with a tab on each side, and a
+    four-point star inside it: a tall blade crossed by a thin one. `size` is half its height.
+    The frame is bronze and the star is light, so it takes the paint line's colour."""
+    def prism(nm, pts, mat, z0, z1):
+        bm = bmesh.new()
+        lo = [bm.verts.new((x * size, y * size, z0)) for x, y in pts]
+        hi = [bm.verts.new((x * size, y * size, z1)) for x, y in pts]
+        n = len(pts)
+        for i in range(n):
+            bm.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i]))
+        bm.faces.new(lo[::-1])
+        bm.faces.new(hi)
+        return finish(nm, bm, mat, parent, bevel=0, matrix=at)
+
+    hexa = [(0, 1), (0.7, 0.4), (0.7, -0.4), (0, -1), (-0.7, -0.4), (-0.7, 0.4)]
+    inner = [(x * 0.84, y * 0.87) for x, y in hexa]
+    for i in range(6):  # the frame, one bar per side
+        j = (i + 1) % 6
+        prism(name + ' frame', [hexa[i], hexa[j], inner[j], inner[i]], T, 0.0, 0.007)
+    prism(name + ' bed', inner, F, 0.0, 0.002)
+    for sx in (1, -1):
+        prism(name + ' tab', [(sx * 0.6, -0.075), (sx * 0.78, -0.075), (sx * 0.78, 0.075), (sx * 0.6, 0.075)][::sx], G, 0.0, 0.009)
+    prism(name + ' cross blade', [(-0.56, 0), (0, -0.075), (0.56, 0), (0, 0.075)], G, 0.0, 0.006)
+    prism(name + ' blade', [(0, 0.74), (-0.2, 0), (0, -0.74), (0.2, 0)], G, 0.0, 0.009)
+    prism(name + ' blade heart', [(0, 0.56), (-0.085, 0), (0, -0.56), (0.085, 0)], CORE, 0.0, 0.012)
 
 
 def mx(pts, s):
@@ -607,10 +672,11 @@ loft('Rib cage', [dict(z=-0.02, w=0.5, d=0.34, c=0.07), dict(z=0.3, w=1.12, d=0.
 arc = [(0.21 * math.cos(R(a)), CZ + 0.21 * math.sin(R(a))) for a in (-38, -10, 20, 50, 80)]
 pec = [(0.036, 0.66), (0.4, 0.72), (0.56, 0.61), (0.55, 0.26), (0.37, 0.0), (0.17, -0.05)] + arc
 lower = [(0.03, -0.01), (0.19, -0.03), (0.37, 0.03), (0.34, -0.1), (0.14, -0.15), (0.03, -0.1)]
+pec_pts, pec = pec, {}
 for s in (1, -1):
-    plate('Pectoral', mx(pec, s * 1.22), 0.17, A, chest, (0, -0.16, 0), (-6, s * 9, 0), inset=0.04, bevel=0.014)
+    plate('Pectoral', mx(pec_pts, s * 1.22), 0.17, A, chest, (0, -0.16, 0), (-6, s * 9, 0), inset=0.04, bevel=0.014)
     plate('Pectoral panel', mx([(0.26, 0.6), (0.4, 0.62), (0.49, 0.54), (0.48, 0.34), (0.3, 0.34)], s * 1.22), 0.02, A2, chest, (s * 0.012, -0.323, 0.0), (-6, s * 9, 0), inset=0.008, bevel=0.004)
-    plate('Pectoral armour', mx([(0.08, 0.6), (0.3, 0.64), (0.26, 0.42), (0.1, 0.36)], s * 1.22), 0.03, A, chest, (s * 0.01, -0.325, 0.0), (-6, s * 9, 0), inset=0.01, bevel=0.005)
+    pec[s] = plate('Pectoral armour', mx([(0.08, 0.6), (0.3, 0.64), (0.26, 0.42), (0.1, 0.36)], s * 1.22), 0.03, A, chest, (s * 0.01, -0.325, 0.0), (-6, s * 9, 0), inset=0.01, bevel=0.005)
     for k in range(3):
         beam('Rib strut', (s * (0.12 + k * 0.09), -0.2, 0.0), (s * (0.2 + k * 0.1), -0.24, -0.12), 0.035, 0.03, F, chest, bevel=0.006)
     vents('Intake', chest, (s * 0.6, -0.12, 0.42), 4, (0.03, 0.2, 0.03), (0, 0, -0.055), F, (0, s * 12, 0))
@@ -625,13 +691,14 @@ for s in (1, -1):
     cyl('Neck cable', 0.03, 0.34, F, chest, (s * 0.15, -0.02, 0.76), 'z', rot=(0, s * 22, 0), seg=14, bevel=0.004)
 plate('Sternum', [(-0.07, 0.68), (0.07, 0.68), (0.045, 0.5), (0.0, 0.47), (-0.045, 0.5)], 0.13, A2, chest, (0, -0.2, 0), (-6, 0, 0), inset=0.015)
 box('Sternum light', (0.03, 0.012, 0.1), G, chest, (0, -0.338, 0.6), (-6, 0, 0), bevel=0)
-lettering('Unit mark', 'SN-01', 0.07, G, chest, (0.37, -0.36, 0.44), (-6, 0, 9))
-lettering('Name mark', 'KYVERN', 0.075, T, chest, (0, 0.425, 0.5), (0, 0, 180))
-for k in range(3):
-    box('Hazard stripe', (0.03, 0.012, 0.09), T, chest, (-0.3 - k * 0.05, -0.345, 0.46), (-6, -9, 24), bevel=0.002)
+# marks: his unit number seated in the left chest panel, the Kyvern crest in the right one
+lettering('Unit mark', 'SN-01', 0.05, G, chest, seat(pec[1], (0.226, -2, 0.505), (0, 1, 0), lift=0.001))
+crest('Crest', 0.086, chest, seat(pec[-1], (-0.226, -2, 0.505), (0, 1, 0), lift=0.001))
 cyl('Shoulder yoke', 0.09, 1.54, F, chest, (0, 0.02, 0.47), 'x')
 plate('Back plate', [(-0.42, 0.66), (0.42, 0.66), (0.3, 0.02), (-0.3, 0.02)], 0.1, A, chest, (0, 0.32, 0), inset=0.03)
-loft('Back pack', [dict(z=0.05, w=0.44, d=0.18, c=0.05), dict(z=0.38, w=0.6, d=0.24, c=0.06), dict(z=0.6, w=0.46, d=0.18, c=0.05)], A2, chest, (0, 0.36, 0))
+back_pack = loft('Back pack', [dict(z=0.05, w=0.44, d=0.18, c=0.05), dict(z=0.38, w=0.6, d=0.24, c=0.06), dict(z=0.6, w=0.46, d=0.18, c=0.05)], A2, chest, (0, 0.36, 0))
+lettering('Name mark', 'KYVERN', 0.062, G, chest, seat(back_pack, (0, 2, 0.535), (0, -1, 0), lift=0.001), spacing=1.25)
+crest('Back crest', 0.058, chest, seat(back_pack, (0, 2, 0.44), (0, -1, 0), lift=0.001))
 
 # ---- core ----------------------------------------------------------------------------------
 core = empty('core', chest, (0, -0.2, CZ), (-6, 0, 0))
