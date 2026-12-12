@@ -209,6 +209,7 @@ export class Stage {
     deck.rotation.x = -Math.PI / 2;
     deck.receiveShadow = true;
     deck.name = 'deck';
+    this.deck = deck;
     this.scene.add(deck);
 
     // the pad the robot stands on
@@ -419,6 +420,9 @@ export class Stage {
         this.pad.position.x = damp(this.pad.position.x, focus.x, 3, dt);
         this.pad.position.z = damp(this.pad.position.z, focus.z, 3, dt);
       }
+      // the deck follows in whole plates, so the floor never runs out however far he flies
+      this.deck.position.x = Math.round(c.target.x / 6) * 6;
+      this.deck.position.z = Math.round(c.target.z / 6) * 6;
       this.dust.position.set(c.target.x, 0, c.target.z);
       this.sky.position.copy(this.camera.position);
     }

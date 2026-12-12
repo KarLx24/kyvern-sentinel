@@ -57,7 +57,7 @@ export const FORMS = {
   },
   vehicle: {
     label: 'Fighter jet',
-    caption: 'Vehicle form: he comes apart and rebuilds himself as a fighter jet',
+    caption: 'Vehicle form: he comes apart and rebuilds himself as a fighter jet with ignition boosters',
     // Every part lets go, flies to its place on the jet and locks in. The spine lies flat with the
     // chest forward and the reactor on top; the prow comes out of the chest as the nose and canopy;
     // the legs close up side by side as the twin engines, with the soles as exhausts and the engine
@@ -81,6 +81,7 @@ export const FORMS = {
       forearm: { at: [1.0, -0.2, -1.45], turn: [['x', -90]] },
       nacelle: { at: [0.3, 0.06, -1.45] },
       wingdrive: { at: [0.62, 0.0, -0.85], turn: [['x', -80]] },
+      booster: { at: [0.74, 0.17, -1.32], turn: [['x', 90]] },
     },
     scale: { helm: 0, hand: 0, pauldron: 0, prow: 1, nacelle: 1 },
     // the order the parts fly in: the spine turns first, the legs and arms follow, the nose
@@ -93,25 +94,65 @@ export const FORMS = {
       [0.36, 0.56, ['shoulder', 'pauldron', 'upperarm', 'forearm']],
       [0.46, 0.64, ['nacelle']],
       [0.56, 0.76, ['prow']],
+      [0.6, 0.86, ['booster']],
       [0.68, 0.94, ['wingdrive', 'blades']],
     ],
     params: { fanTop: 34, fanBottom: 50, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
   },
 };
 
-// States: five things he does. `pose` is extra joint rotation in degrees, blended in and out.
+// Patrol routes for the jet, as [x, z, extra height] points round the pad, flown in order and
+// round again. He steers for each point in turn, so he flies real legs and turns, not one circle.
+const star = (r, alt) => [0, 2, 4, 1, 3].map((i, n) => [Math.sin((i * Math.PI * 2) / 5) * r, Math.cos((i * Math.PI * 2) / 5) * r, alt[n % alt.length]]);
+export const ROUTES = {
+  // a figure of eight with a climb over one loop and a dip over the other
+  eight: [[14, 14, 0.6], [0, 30, 1.8], [-14, 14, 0.6], [14, -14, -0.4], [0, -30, -0.8], [-14, -14, -0.4]],
+  // back and forth over the ground in lanes, the way a search is flown
+  search: [[-26, -20, 1.6], [26, -20, 1.6], [26, -7, 1.6], [-26, -7, 1.6], [-26, 7, 1.6], [26, 7, 1.6], [26, 20, 1.6], [-26, 20, 1.6]],
+  // short hard legs that cross over each other
+  dogfight: [[18, 10, -0.6], [-12, 22, 1.5], [-20, -8, -0.8], [10, -20, 2.2], [24, -4, 0], [-6, 4, 3], [-22, 16, -0.4], [4, -26, 1]],
+  // long straight dashes across the whole sky: a five-point star, 70 m to a side
+  dash: star(40, [1, 3.5, 0.5, 4.5, 2]),
+  // attack runs: in low over the pad, pull up and away, come round again
+  strafe: [[0, 34, 0.2], [0, -4, -1.1], [-22, -30, 3.2], [-34, 6, 1.2], [0, 34, 0.2], [4, -4, -1.1], [24, -30, 3.6], [34, 8, 1]],
+  // a wide lazy oval, low and slow
+  glide: [[20, 0, -1.5], [14, 16, -1.5], [-14, 16, -1.5], [-20, 0, -1.5], [-14, -16, -1.5], [14, -16, -1.5]],
+};
+
+// Kits: how the wings and the ignition boosters share the model.
+//   wings     he keeps his wings in every form; the jet adds the boosters
+//   jet       the jet swaps the feathered wings for boosters on short swept wings
+//   boosters  no feathered wings at all: boosters on the robot's back and on the jet
+export const KITS = { wings: 'wings', jet: 'jet', boosters: 'boosters', a: 'wings', b: 'jet', c: 'boosters', default: 'boosters' };
+export function formsForKit(forms, kit) {
+  // the boosters are a little smaller on his back than on the jet, so they stay below his head;
+  // without the boosters kit they are stowed (not there) until he is a jet
+  const out = {};
+  for (const [id, f] of Object.entries(forms)) {
+    const scale = { ...f.scale };
+    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : 0.6;
+    else if (id === 'vehicle') scale.booster = 0.82;
+    if (kit === 'boosters' || (kit === 'jet' && id === 'vehicle')) scale.wingdrive = 0;
+    out[id] = { ...f, scale };
+  }
+  return out;
+}
+
+// States: six things he does. `pose` is extra joint rotation in degrees, blended in and out.
 // `jet` is how the state flies in fighter jet form: speed and turn of the circuit, `alt` extra height,
 // `weave` a slow S-curve, `jink` sharp side steps and barrel rolls, `boost` the boosters, `thrust` engine glow.
 //   scan   head sweeps side to side with the visor beam on      flare  wings open wider
 //   beat   wings beat                                          wings  false folds them away
+//   fire   every launcher opens and fires: rockets, guns and flares
+// In `jet`, `route` names one of ROUTES, and `burst` gives him a speed boost at the start of each straight leg.
 export const STATES = {
   guard: { label: 'Guard', note: 'Standing watch', pulse: 0.9, level: 1, look: 1, sway: 1,
-    jet: { note: 'Flying the patrol circuit', speed: 0.8, turn: 0.42 } },
+    jet: { note: 'Flying the patrol route, a figure of eight', speed: 0.8, route: 'eight' } },
   scan: { label: 'Scan', note: 'Head sweeps the area, visor beam on', pulse: 2.4, level: 1.2, look: 0, sway: 0.5, scan: 1, pose: { abdomen: [2, 0, 0] },
-    jet: { note: 'Slow search pattern, sensor beam sweeping the ground', speed: 0.5, turn: 0.3, weave: 0.7, alt: 1.6 } },
+    jet: { note: 'Search pattern in lanes, sensor beam sweeping the ground', speed: 0.5, route: 'search', weave: 0.25 } },
   combat: {
-    label: 'Combat', note: 'Guard up, wings flared', pulse: 4.5, level: 1.5, look: 0.5, sway: 0.5, flare: 1, drop: 0.07,
-    jet: { note: 'Evasive flying: hard jinks, barrel rolls, booster bursts', speed: 1, turn: 0.45, jink: 1, boost: 0.35, alt: -0.6 },
+    label: 'Combat', note: 'Guard up, braced to strike', pulse: 4.5, level: 1.5, look: 0.5, sway: 0.5, flare: 1, drop: 0.07,
+    jet: { note: 'Evasive flying: hard jinks, barrel rolls, booster bursts', speed: 1, route: 'dogfight', jink: 1, boost: 0.35 },
     pose: {
       abdomen: [5, 14, 0], chest: [3, 8, 0], helm: [2, -20, 0],
       shoulder_l: [-48, 0, 6], forearm_l: [-88, 0, -10], shoulder_r: [26, 0, 10], forearm_r: [-104, 0, -6],
@@ -119,13 +160,22 @@ export const STATES = {
     },
   },
   overdrive: {
-    label: 'Overdrive', note: 'Reactor at full, wings beating', pulse: 7, level: 1.9, look: 0.3, sway: 1.5, spin: 6, beat: 1, flare: 0.5,
-    jet: { note: 'Boosters lit, top speed', speed: 1, turn: 0.34, boost: 1, alt: 1 },
+    label: 'Overdrive', note: 'Reactor at full, back boosters lit', pulse: 7, level: 1.9, look: 0.3, sway: 1.5, spin: 6, beat: 1, flare: 0.5,
+    jet: { note: 'Ignition boosters lit: long dashes with a speed boost on every leg', speed: 1, route: 'dash', boost: 1, burst: 1 },
     pose: { helm: [-12, 0, 0], chest: [-5, 0, 0], shoulder_l: [8, 0, 26], shoulder_r: [8, 0, 26], forearm_l: [-46, 0, 0], forearm_r: [-46, 0, 0] },
   },
+  fullthrottle: {
+    label: 'Full Throttle', note: 'Every launcher open: rockets, guns and flares firing', pulse: 9, level: 2.2, look: 0.15, sway: 1.2, spin: 9, flare: 1, beat: 0.25, fire: 1, drop: -0.1,
+    jet: { note: 'All engines lit, racks and gun pods out, firing everywhere', speed: 1, route: 'strafe', boost: 1, burst: 1, roll: 1 },
+    pose: {
+      helm: [-5, 0, 0], chest: [-4, 0, 0], abdomen: [3, 0, 0],
+      shoulder_l: [-76, 0, 12], shoulder_r: [-76, 0, 12], forearm_l: [-16, 0, -4], forearm_r: [-16, 0, -4],
+      thigh_l: [-16, 0, 6], knee_l: [22, 0, 0], boot_l: [-6, 0, 0], thigh_r: [10, 0, 7], knee_r: [12, 0, 0], boot_r: [-18, 0, 0],
+    },
+  },
   standby: {
-    label: 'Standby', note: 'Powered down, wings stowed', pulse: 0.35, level: 0.3, look: 0, sway: 0.2, wings: false, drop: 0.03,
-    jet: { note: 'Engines idling, gliding low and slow', speed: 0.32, turn: 0.22, alt: -1.5, thrust: 0.25 },
+    label: 'Standby', note: 'Powered down, head bowed', pulse: 0.35, level: 0.3, look: 0, sway: 0.2, wings: false, drop: 0.03,
+    jet: { note: 'Engines idling, gliding low and slow', speed: 0.32, route: 'glide', thrust: 0.25 },
     pose: { helm: [24, 0, 0], chest: [7, 0, 0], abdomen: [6, 0, 0], shoulder_l: [6, 0, -3], shoulder_r: [6, 0, -3], forearm_l: [-6, 0, 0], forearm_r: [-6, 0, 0] },
   },
 };
@@ -136,23 +186,23 @@ export const STATE_ALIAS = { idle: 'guard', listening: 'scan', thinking: 'scan',
 export const CHAPTERS = [
   { id: 'helm', section: 'helm', seconds: 7 },
   { id: 'core', section: 'core', seconds: 7, surge: true },
-  { id: 'wings', section: 'wings', seconds: 8 },
+  { id: 'wings', section: 'wings', seconds: 8 }, // with the boosters kit the page plays the boosters here instead
   { id: 'arms', section: 'arms', seconds: 7 },
   { id: 'legs', section: 'legs', seconds: 7 },
   { id: 'teardown', label: 'Teardown', lines: ['Every part apart', 'Turntable 330°'], seconds: 12, teardown: true, view: [0.5, 0.14] },
-  { id: 'launch', label: 'Launch', lines: ['Fighter jet form', 'Flying the patrol circuit'], seconds: 14, form: 'vehicle', view: [1.0, 0.16] },
+  { id: 'launch', label: 'Launch', lines: ['Fighter jet form', 'Flying the patrol route'], seconds: 14, form: 'vehicle', view: [1.0, 0.16] },
 ];
 
 // The data plate: what he is. Shown along the top and in the machinery panel.
 export const SPEC = {
-  top: [['Class', 'Winged guardian'], ['Height', '3.67 m'], ['Mass', '1,840 kg'], ['Wingspan', '7.4 m'], ['Reactor', '4.2 MW arc core']],
+  top: [['Class', 'Booster guardian'], ['Height', '3.67 m'], ['Mass', '1,840 kg'], ['Boosters', '2 × 140 kN'], ['Reactor', '4.2 MW arc core']],
   machinery: [
     ['Frame', 'Titanium lattice, 14 load joints'],
     ['Armour', 'Layered ceramic steel, 6 to 22 mm'],
     ['Actuators', '34 servo axes, bronze bearings'],
     ['Hydraulics', 'Twin loop, 210 bar'],
-    ['Wing drive', '2 arms, 8 rotors, 18 blades'],
-    ['Thrusters', '2 back, 4 sole, 76 kN total'],
+    ['Boosters', '2 ignition pods, 12-petal nozzles'],
+    ['Thrusters', '4 sole, 76 kN, plus the boosters'],
     ['Sensors', 'Visor array, lidar, 360° proximity'],
     ['Cooling', 'Liquid loop through the back vents'],
   ],
