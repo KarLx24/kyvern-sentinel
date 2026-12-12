@@ -13,7 +13,7 @@ export const SECTIONS = [
   { id: 'shoulders', label: 'Shoulders', lines: ['Pauldron over a ball joint', 'Carries the wing load'], view: [0.75, 0.2] },
   { id: 'arms', label: 'Arms', lines: ['Upper arm, forearm, hand', 'Elbow and wrist in bronze'], view: [0.9, 0.08] },
   { id: 'legs', label: 'Legs', lines: ['Thigh, knee, shin', 'Split at each joint'], view: [0.55, -0.02] },
-  { id: 'boots', label: 'Boots', lines: ['Ankle, toe cap, heel', 'Sole thrusters'], view: [0.7, -0.04] },
+  { id: 'boots', label: 'Boots', lines: ['Split toe blades, heel spur', 'Sole thrusters'], view: [0.7, -0.04] },
   { id: 'wings', label: 'Wings', lines: ['Wing drive and 9 blades a side', 'Fan opens and folds'], view: [2.6, 0.18] },
 ];
 
