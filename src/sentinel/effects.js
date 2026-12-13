@@ -21,9 +21,10 @@ function flameMesh() {
       void main() {
         // bright through the middle and soft at the silhouette, so it reads as fire and not a frosted cone
         float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
-        float body = pow(1.0 - vK, 1.6) * (0.12 + face) * 1.35;
+        float k1 = clamp(1.0 - vK, 0.0, 1.0); // never a negative number under pow(), see burnFlame in arsenal.js
+        float body = pow(k1, 1.6) * (0.12 + face) * 1.35;
         float flick = 0.8 + 0.2 * sin(vK * 26.0 - uTime * 42.0);
-        vec3 c = mix(uColor, vec3(1.0), pow(1.0 - vK, 5.0) * 0.85);
+        vec3 c = mix(uColor, vec3(1.0), pow(k1, 5.0) * 0.85);
         gl_FragColor = vec4(c * body * flick * uPower * 1.6, 1.0);
       }`,
   });
@@ -119,7 +120,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uPower; varying vec2 vUv;
           void main() {
-            float fade = pow(1.0 - vUv.y, 1.3);
+            float fade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.3);
             float lines = 0.55 + 0.45 * step(0.5, fract(vUv.y * 22.0 - uTime * 1.5));
             gl_FragColor = vec4(uColor * fade * lines * uPower * 0.3, 1.0);
           }`,
