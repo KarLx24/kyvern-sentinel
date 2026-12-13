@@ -181,12 +181,15 @@ function burnFlame() {
     vertexShader: 'varying float vK; varying vec3 vN; varying vec3 vV; void main() { vK = -position.z; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
     fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uPower; uniform float uHot; varying float vK; varying vec3 vN; varying vec3 vV;
       void main() {
+        // vK can stray just past the ends of the cone on an edge-smoothed pixel, and a negative
+        // number raised to a power is not a number at all: the glow then spreads that over the whole picture
+        float k1 = clamp(1.0 - vK, 0.0, 1.0);
         float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
-        float body = pow(1.0 - vK, 1.35);
+        float body = pow(k1, 1.35);
         float rings = pow(abs(sin(vK * 22.0 - uTime * 5.0)), 6.0);
-        float diamonds = 0.62 + (0.5 + 1.3 * uHot) * rings * (1.0 - vK);
+        float diamonds = 0.62 + (0.5 + 1.3 * uHot) * rings * k1;
         float flick = 0.86 + 0.14 * sin(vK * 31.0 - uTime * 47.0);
-        vec3 c = mix(uColor, vec3(1.0, 0.96, 0.9), clamp(pow(1.0 - vK, 3.0) * (0.75 + 0.5 * uHot) + rings * 0.5 * uHot, 0.0, 1.0));
+        vec3 c = mix(uColor, vec3(1.0, 0.96, 0.9), clamp(pow(k1, 3.0) * (0.75 + 0.5 * uHot) + rings * 0.5 * uHot, 0.0, 1.0));
         gl_FragColor = vec4(c * body * diamonds * flick * uPower * 2.3 * (0.12 + face), 1.0);
       }`,
   });
