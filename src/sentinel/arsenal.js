@@ -166,9 +166,10 @@ class Puffs {
   }
 }
 
-// An engine flame: a long cone with a white core and shock diamonds standing in it.
+// An engine flame: a long cone with a white-hot core and shock diamonds standing in it. The body
+// burns in uColor, fades to uTip at the far end, and its heart is uCore.
 function burnFlame() {
-  const geo = new THREE.ConeGeometry(1, 1, 24, 14, true);
+  const geo = new THREE.ConeGeometry(1, 1, 48, 40, true);
   geo.translate(0, 0.5, 0);
   geo.rotateX(Math.PI); // wide end at the origin, tip at -y
   geo.rotateX(Math.PI / 2); // tip at -z
@@ -177,20 +178,34 @@ function burnFlame() {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: { uColor: { value: new THREE.Color('#35d9f8') }, uTime: { value: 0 }, uPower: { value: 0 }, uHot: { value: 0 } },
-    vertexShader: 'varying float vK; varying vec3 vN; varying vec3 vV; void main() { vK = -position.z; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uPower; uniform float uHot; varying float vK; varying vec3 vN; varying vec3 vV;
+    uniforms: {
+      uColor: { value: new THREE.Color('#35d9f8') },
+      uTip: { value: new THREE.Color('#35d9f8') },
+      uCore: { value: new THREE.Color('#fff6e6') },
+      uTime: { value: 0 },
+      uPower: { value: 0 },
+      uHot: { value: 0 },
+      uWhite: { value: 1 }, // how far the heart of this layer burns out to uCore: low keeps the colour rich
+    },
+    vertexShader: 'varying float vK; varying float vA; varying vec3 vN; varying vec3 vV; void main() { vK = -position.z; vA = atan(position.y, position.x); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform vec3 uColor; uniform vec3 uTip; uniform vec3 uCore; uniform float uTime; uniform float uPower; uniform float uHot; uniform float uWhite; varying float vK; varying float vA; varying vec3 vN; varying vec3 vV;
       void main() {
         // vK can stray just past the ends of the cone on an edge-smoothed pixel, and a negative
-        // number raised to a power is not a number at all: the glow then spreads that over the whole picture
-        float k1 = clamp(1.0 - vK, 0.0, 1.0);
-        float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+        // number raised to a power is not a number at all: the glow then spreads that over the whole picture.
+        // So every value is clamped before it is raised to a power.
+        float k = clamp(vK, 0.0, 1.0);
+        float k1 = 1.0 - k;
+        float face = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 1.6);
         float body = pow(k1, 1.35);
-        float rings = pow(abs(sin(vK * 22.0 - uTime * 5.0)), 6.0);
+        float rings = pow(clamp(abs(sin(k * 22.0 - uTime * 5.0)), 0.0, 1.0), 6.0);
         float diamonds = 0.62 + (0.5 + 1.3 * uHot) * rings * k1;
-        float flick = 0.86 + 0.14 * sin(vK * 31.0 - uTime * 47.0);
-        vec3 c = mix(uColor, vec3(1.0, 0.96, 0.9), clamp(pow(k1, 3.0) * (0.75 + 0.5 * uHot) + rings * 0.5 * uHot, 0.0, 1.0));
-        gl_FragColor = vec4(c * body * diamonds * flick * uPower * 2.3 * (0.12 + face), 1.0);
+        float flick = 0.9 + 0.1 * sin(k * 31.0 - uTime * 47.0);
+        // fine streaks running down the flame, so it reads as fast gas and not a smooth lamp
+        float streak = 0.88 + 0.12 * sin(vA * 14.0 + k * 9.0 - uTime * 9.0);
+        vec3 base = mix(uColor, uTip, smoothstep(0.12, 0.85, k));
+        vec3 c = mix(base, uCore, clamp((pow(k1, 3.0) * (0.75 + 0.5 * uHot) + rings * 0.5 * uHot) * uWhite, 0.0, 1.0));
+        float soft = smoothstep(0.0, 0.06, k1); // the very tip fades out instead of ending in a point
+        gl_FragColor = vec4(c * body * diamonds * flick * streak * soft * uPower * 2.3 * (0.12 + face), 1.0);
       }`,
   });
   const m = new THREE.Mesh(geo, mat);
@@ -336,7 +351,12 @@ export function addBoosters(rig, m, kit = 'boosters', pack = { scale: 0.6, gap: 
   }
 }
 
-export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'boosters' }) {
+export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'boosters', flame = null }) {
+  // the flame's colours: a preset { color, core, tip }, or nothing to follow the paint line's light
+  let flamePreset = flame && flame.color ? flame : null;
+  const fBody = new THREE.Color();
+  const fTip = new THREE.Color();
+  const fCore = new THREE.Color();
   const m = paint.mats;
   const emit = (type, detail) => window.dispatchEvent(new CustomEvent('sentinel:fx', { detail: { type, ...detail } }));
   // metal that glows when it has been burning for a while: nozzle petals and heat fins
@@ -679,6 +699,10 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
     pods,
     smoke,
     glow,
+    // the booster flames' colours: a preset from FLAMES, or nothing to follow the paint line
+    setFlame(preset) {
+      flamePreset = preset && preset.color ? preset : null;
+    },
     // a speed boost in the air: a vapour cone, two rings of force behind him and a flash
     burst(heading) {
       state.cone = 1;
@@ -695,7 +719,17 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
     },
     // ctx: { flying, fly (0..1), boost (0..1), fire (0..1), overdrive (0..1), heading, speed, open }
     update(dt, time, ctx) {
-      const glowC = paint.mats.glow.emissive;
+      const lineC = paint.mats.glow.emissive; // the paint line's light: the keel and stub wings keep it
+      if (flamePreset) {
+        fBody.set(flamePreset.color);
+        fTip.set(flamePreset.tip || flamePreset.color);
+        fCore.set(flamePreset.core || '#fff6e6');
+      } else {
+        fBody.copy(lineC);
+        fTip.copy(lineC);
+        fCore.copy(HOT);
+      }
+      const glowC = fBody;
       fwd.set(Math.sin(ctx.heading), 0, Math.cos(ctx.heading));
       up.set(0, 1, 0).applyQuaternion(rig.tilt.getWorldQuaternion(q));
       left.crossVectors(up, fwd).normalize();
@@ -780,9 +814,13 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
           flame.visible = burn > 0.01;
           if (!flame.visible) continue;
           const un = flame.material.uniforms;
-          un.uColor.value.copy(glowC).lerp(HOT, hot ? 0.75 : 0.25 * state.power);
+          // the wide outer flame keeps the colour; only the thin inner one burns white-hot
+          un.uColor.value.copy(glowC).lerp(fCore, hot ? 0.5 : 0);
+          un.uTip.value.copy(fTip).lerp(fCore, hot ? 0.25 : 0);
+          un.uWhite.value = hot ? 1 : 0.22;
+          un.uCore.value.copy(fCore);
           un.uTime.value = time + p.side;
-          un.uPower.value = Math.min(1.3, 0.35 + burn) * (hot ? 0.9 : 1);
+          un.uPower.value = Math.min(1.3, 0.35 + burn) * (hot ? 0.7 : 0.8);
           un.uHot.value = state.power;
           const wob = 1 + 0.05 * Math.sin(time * 41 + p.side * 2);
           flame.scale.set(wide * (0.55 + 0.95 * openK), wide * (0.55 + 0.95 * openK), Math.max(0.05, (0.25 + 3.4 * burn) * long * wob));
@@ -791,7 +829,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
         if (state.power > 0.4 && Math.random() < dt * 80 * state.power) {
           p.flame.getWorldPosition(v);
           u.set(rnd(-0.03, 0.03), rnd(-0.03, 0.03), -1).transformDirection(p.flame.matrixWorld).multiplyScalar(rnd(1, 3));
-          tint.copy(glowC).lerp(HOT, 0.5);
+          tint.copy(Math.random() < 0.5 ? glowC : fTip).lerp(fCore, 0.35);
           glow.add(v.add(u), carry.x * 0.3 + u.x * 2, u.y * 2, carry.z * 0.3 + u.z * 2, tint, 0.6, 0.12, 0.34, rnd(0.2, 0.4));
         }
         // heat fins and the rocket rack come out at full throttle
