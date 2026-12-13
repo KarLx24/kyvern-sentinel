@@ -125,13 +125,25 @@ export const ROUTES = {
 //   jet       the jet swaps the feathered wings for boosters on short swept wings
 //   boosters  no feathered wings at all: boosters on the robot's back and on the jet
 export const KITS = { wings: 'wings', jet: 'jet', boosters: 'boosters', a: 'wings', b: 'jet', c: 'boosters', default: 'boosters' };
-export function formsForKit(forms, kit) {
+// Packs: how the boosters sit on the robot's back (the jet is the same for all of them).
+//   scale   their size on his back (the jet uses 0.82)
+//   gap     how far their centre line stands off his back, drop how far below the middle of his chest,
+//   spread  how far each side of the spine (a share of the chest's width)
+//   fold    the tail fins fold flat and the intake spike draws in while they ride on his back
+//   shroud  each one sits inside an armour housing, so it reads as part of his back until it lights
+export const PACKS = {
+  classic: { scale: 0.6, gap: 0.13, drop: 0.3, spread: 0.3 },
+  tucked: { scale: 0.44, gap: 0.085, drop: 0.2, spread: 0.26, fold: 1 },
+  armour: { scale: 0.44, gap: -0.075, drop: 0.2, spread: 0.26, fold: 1, shroud: 1 },
+  default: 'armour',
+};
+export function formsForKit(forms, kit, pack = PACKS[PACKS.default]) {
   // the boosters are a little smaller on his back than on the jet, so they stay below his head;
   // without the boosters kit they are stowed (not there) until he is a jet
   const out = {};
   for (const [id, f] of Object.entries(forms)) {
     const scale = { ...f.scale };
-    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : 0.6;
+    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : pack.scale;
     else if (id === 'vehicle') scale.booster = 0.82;
     if (kit === 'boosters' || (kit === 'jet' && id === 'vehicle')) scale.wingdrive = 0;
     out[id] = { ...f, scale };

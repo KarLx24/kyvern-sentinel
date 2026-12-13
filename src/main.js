@@ -15,7 +15,7 @@ import { buildEffects } from './sentinel/effects.js';
 import { buildCore } from './sentinel/core.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
 import { buildAudio } from './sentinel/audio.js';
-import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, formsForKit } from './sentinel/config.js';
+import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, PACKS, formsForKit } from './sentinel/config.js';
 
 const query = new URLSearchParams(location.search);
 const pick = (key, table, fallback) => (table[query.get(key)] ? query.get(key) : fallback);
@@ -43,11 +43,12 @@ const gltf = query.get('model') === 'coded' ? null : await loadBlenderSentinel('
 const model = gltf ? buildFromBlender(rig, paint.mats, gltf) : buildSentinel(rig, paint.mats);
 // how the wings and the ignition boosters share the model: ?kit=wings | jet | boosters (see config)
 const kit = KITS[query.get('kit')] || KITS.default;
-addBoosters(rig, paint.mats, kit); // real parts, so they must exist before the forms measure him
+const pack = PACKS[query.get('pack')]?.scale ? PACKS[query.get('pack')] : PACKS[PACKS.default]; // how they sit on his back: ?pack=classic | tucked | armour
+addBoosters(rig, paint.mats, kit, pack); // real parts, so they must exist before the forms measure him
 const winged = kit !== 'boosters';
 if (!winged) Object.assign(METERS.find((x) => x.id === 'span'), { label: 'Booster burn', unit: '%' });
 const sections = [...SECTIONS.filter((s) => winged || s.id !== 'wings'), BOOSTER_SECTION];
-const forms = new Forms(rig, formsForKit(gltf ? blenderForms(FORMS) : FORMS, kit), pick('form', FORMS, 'sentinel'));
+const forms = new Forms(rig, formsForKit(gltf ? blenderForms(FORMS) : FORMS, kit, pack), pick('form', FORMS, 'sentinel'));
 const walker = new Walker(rig, forms);
 const behaviour = new Behaviour(forms);
 stage.scene.add(rig.root);

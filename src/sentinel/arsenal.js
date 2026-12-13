@@ -202,7 +202,7 @@ function burnFlame() {
 // to their place on the jet and lock in like every other part. Call this before the forms are made.
 export const BOOSTER_SECTION = { id: 'boosters', label: 'Boosters', lines: ['Two ignition boosters', 'Petal nozzles and igniter rings'], view: [2.6, 0.18] };
 const PETALS = 12;
-export function addBoosters(rig, m, kit = 'boosters') {
+export function addBoosters(rig, m, kit = 'boosters', pack = { scale: 0.6, gap: 0.13, drop: 0.3, spread: 0.3 }) {
   rig.section(BOOSTER_SECTION);
   rig.root.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(rig.get('chest').body);
@@ -211,7 +211,7 @@ export function addBoosters(rig, m, kit = 'boosters') {
   const hotMat = new THREE.MeshStandardMaterial({ color: '#2b2d33', metalness: 0.85, roughness: 0.42, emissive: '#ff5a14', emissiveIntensity: 0 });
   const boreMat = new THREE.MeshStandardMaterial({ color: '#0a0b0d', metalness: 0.6, roughness: 0.7 });
   // on his back they stand nose up, one each side of the spine
-  const left = new THREE.Matrix4().compose(new THREE.Vector3(mid.x + size.x * 0.3, mid.y - 0.3, bb.min.z - 0.13), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3(1, 1, 1));
+  const left = new THREE.Matrix4().compose(new THREE.Vector3(mid.x + size.x * pack.spread, mid.y - pack.drop, bb.min.z - pack.gap), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3(1, 1, 1));
   const flip = new THREE.Matrix4().makeScale(-1, 1, 1);
   for (const side of ['l', 'r']) {
     const S = side.toUpperCase();
@@ -257,7 +257,9 @@ export function addBoosters(rig, m, kit = 'boosters') {
       fins.add(h);
     }
     const intake = new THREE.Group();
-    intake.add(mesh(disc([0.004, 0.086], 0.4, 'z', 24), m.trim, [0, 0, 0.64]), mesh(ring(0.119, 0.012, 'z'), m.trim, [0, 0, 0.672]), mesh(ring(0.096, 0.008, 'z'), m.glow, [0, 0, 0.58]));
+    const spike = new THREE.Group(); // draws back into the shell while he carries them on his back
+    intake.add(spike);
+    spike.add(mesh(disc([0.004, 0.086], 0.4, 'z', 24), m.trim, [0, 0, 0.64]), mesh(ring(0.119, 0.012, 'z'), m.trim, [0, 0, 0.672]), mesh(ring(0.096, 0.008, 'z'), m.glow, [0, 0, 0.58]));
     const fan = new THREE.Group();
     for (let i = 0; i < 9; i++) {
       const h = new THREE.Group();
@@ -293,7 +295,44 @@ export function addBoosters(rig, m, kit = 'boosters') {
     part.add('Tail fins', fins, [0, 0.3, -0.25]);
     part.add('Intake spike and fan', intake, [0, 0, 0.5]);
     part.add('Petal nozzle', nozzle, [0, 0, -0.5]);
-    part.pod = { shell, nozzle, petals, fan, hotMat, boreMat, throatMat };
+    // the armour housing: on his back each booster sits inside a faceted shell in his own armour
+    // colours, so it reads as part of his back. Only the nozzle shows, until it lights.
+    let shroud = null;
+    if (pack.shroud && kit === 'boosters') {
+      const out = 0.215; // how far the housing stands out past the booster's centre line
+      const back = pack.gap / pack.scale + 0.3; // and how far in it reaches, well into his back so no gap shows
+      const d = out + back;
+      const zc = -(out - back) / 2;
+      const lean = side === 'l' ? 1 : -1; // the pair is mirrored, so details that lean outboard flip
+      // steep chamfers leave only a narrow flat down the middle, so no wide face can mirror a lamp
+      const hull = loft([
+        { y: -0.6, w: 0.36, d: d * 0.8, c: 0.13, z: zc + d * 0.1 },
+        { y: -0.4, w: 0.45, d, c: 0.16, z: zc },
+        { y: 0.5, w: 0.47, d, c: 0.17, z: zc },
+        { y: 0.74, w: 0.4, d: d * 0.78, c: 0.15, z: zc + d * 0.11 },
+        { y: 0.9, w: 0.24, d: d * 0.4, c: 0.08, z: zc + d * 0.3 },
+      ]);
+      hull.rotateX(Math.PI / 2);
+      shroud = new THREE.Group();
+      // his armour colour in a duller finish: the housing's big flat faces would mirror the lamps
+      // straight into the camera otherwise. buildArsenal keeps its colour in step with the paint line.
+      const hullMat = m.armor.clone();
+      hullMat.roughness = Math.max(hullMat.roughness, 0.62);
+      hullMat.metalness = Math.min(hullMat.metalness, 0.55);
+      if ('clearcoat' in hullMat) Object.assign(hullMat, { clearcoat: 0.2, clearcoatRoughness: 0.5 }); // the lacquer coat is what mirrors
+      shroud.userData.hullMat = hullMat;
+      shroud.add(mesh(hull, hullMat));
+      // a raised spine in the second colour, bronze end caps, a marker bar and a row of dark louvres
+      shroud.add(mesh(box(0.1, 0.03, 0.74, 0.012), m.armor2, [0, out, 0.06]));
+      shroud.add(mesh(box(0.115, 0.012, 0.03, 0.004), m.trim, [0, out + 0.006, 0.445]), mesh(box(0.115, 0.012, 0.03, 0.004), m.trim, [0, out + 0.006, -0.325]));
+      shroud.add(mesh(box(0.07, 0.012, 0.05, 0.004), m.mark, [0, out + 0.012, 0.34]));
+      for (let i = 0; i < 5; i++) shroud.add(mesh(box(0.075, 0.012, 0.022, 0.002), boreMat, [0, out + 0.011, 0.16 - i * 0.055], [-24, 0, 0]));
+      shroud.add(mesh(box(0.012, 0.012, 0.5, 0.003), m.glow, [lean * 0.15, out - 0.07, 0.06], [0, 0, -lean * 45])); // a light seam down the outboard chamfer
+      shroud.add(mesh(ring(0.2, 0.016, 'z'), m.trim, [0, 0, -0.6])); // the collar the nozzle comes out of
+      bake(shroud);
+      part.add('Armour housing', shroud, [0, 0.45, 0.1]);
+    }
+    part.pod = { shell, nozzle, petals, fan, hotMat, boreMat, throatMat, fins, spike, shroud, pack };
   }
 }
 
@@ -301,7 +340,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
   const m = paint.mats;
   const emit = (type, detail) => window.dispatchEvent(new CustomEvent('sentinel:fx', { detail: { type, ...detail } }));
   // metal that glows when it has been burning for a while: nozzle petals and heat fins
-  const { hotMat, boreMat } = rig.get('booster_l').pod;
+  const { hotMat, boreMat, pack } = rig.get('booster_l').pod;
   const dot = softDot();
   const shadow = (o) => o.traverse((x) => x.isMesh && (x.castShadow = true));
   rig.root.updateMatrixWorld(true);
@@ -665,8 +704,26 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
       // ---- where the boosters are ----
       // the boosters are out and locked when their part is at full size and nothing is in pieces
       const lead = pods[0].part.pivot;
-      const dep = lead.visible && lead.scale.x > 0.5 && !forms.busy && !ctx.open ? 1 : 0;
+      const dep = lead.visible && lead.scale.x > 0.3 && !forms.busy && !ctx.open ? 1 : 0;
       const jetK = smooth((ctx.fly - 0.7) / 0.27);
+      // on his back they are packed down: fins flat, spike drawn in, armour housing closed round
+      // them. They open out as they grow to their jet size.
+      if (pack.fold || pack.shroud) {
+        const outK = smooth((lead.scale.x - pack.scale) / Math.max(0.01, 0.82 - pack.scale) / 0.7);
+        for (const p of pods) {
+          const pod = p.part.pod;
+          if (pack.fold) {
+            pod.fins.scale.setScalar(Math.max(1e-3, outK));
+            pod.fins.visible = outK > 0.01;
+            pod.spike.position.z = -0.24 * (1 - outK);
+          }
+          if (pod.shroud) {
+            pod.shroud.userData.hullMat.color.copy(paint.mats.armor.color);
+            pod.shroud.scale.setScalar(Math.max(1e-3, 1 - outK));
+            pod.shroud.visible = outK < 0.99;
+          }
+        }
+      }
       const keelK = jetK * (ctx.open ? 0 : 1);
       keel.visible = keelK > 0.003;
       keel.scale.setScalar(Math.max(1e-4, keelK));
