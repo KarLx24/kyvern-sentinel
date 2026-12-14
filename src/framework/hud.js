@@ -64,7 +64,8 @@ export class Hud {
       const card = this.partcard.classList.contains('tour') && this.partcard.classList.contains('on') ? this.partcard.getBoundingClientRect() : null;
       const across = card && card.width > host.width * 0.6;
       const floor = across ? card.top : dockEl.getBoundingClientRect().top;
-      if (this.compact.matches && host.height) on.insets(Math.max(0, headBottom), Math.max(0, host.bottom - floor), card && !across ? Math.max(0, card.right - host.left) : 0);
+      // the bare robot (?hud=0, embeds) has no title block or dock over it
+      if (this.compact.matches && host.height && !document.body.classList.contains('bare')) on.insets(Math.max(0, headBottom), Math.max(0, host.bottom - floor), card && !across ? Math.max(0, card.right - host.left) : 0);
       else on.insets(0, 0);
     };
     if (window.ResizeObserver) {
