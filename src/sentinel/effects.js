@@ -103,13 +103,12 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
   // the visor's scan: a flat fan of light from his eyes, swept by the head
   const helm = rig.get('helm');
   let beam = null;
-  if (helm) {
+  // a fan of light `reach` long that opens `half` of its length to each side and slopes down
+  const fanBeam = (reach = 4.2, half = 0.24, drop = 1.5) => {
     const shape = new THREE.BufferGeometry();
-    const reach = 4.2;
-    const half = 0.24;
-    shape.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -reach * half, -1.5, reach, reach * half, -1.5, reach], 3));
+    shape.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -reach * half, -drop, reach, reach * half, -drop, reach], 3));
     shape.setAttribute('uv', new THREE.Float32BufferAttribute([0.5, 0, 0, 1, 1, 1], 2));
-    beam = new THREE.Mesh(
+    const m = new THREE.Mesh(
       shape,
       new THREE.ShaderMaterial({
         transparent: true,
@@ -126,6 +125,13 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
           }`,
       }),
     );
+    m.frustumCulled = false;
+    stage.scene.add(m);
+    return m;
+  };
+  if (helm) {
+    beam = fanBeam();
+    beam.removeFromParent();
     box.setFromObject(helm.body);
     box.getSize(size);
     box.getCenter(centre);
@@ -288,6 +294,74 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
     return n;
   };
 
+  // vapour trails: a ribbon of mist left in the air behind each emitter (the jet's booster
+  // nozzles and wing tips), thin and faint at cruise, thick and bright at speed and in hard turns
+  const TRAIL = 56;
+  const trails = [];
+  const trailMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
+  const addTrail = (obj, width = 0.1, bright = 1) => {
+    const pos = new Float32Array(TRAIL * 6);
+    const col = new Float32Array(TRAIL * 6);
+    const idx = [];
+    for (let i = 0; i < TRAIL - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, trailMat);
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    stage.scene.add(mesh);
+    trails.push({ obj, width, bright, mesh, pts: Array.from({ length: TRAIL }, () => new THREE.Vector3()), age: new Float32Array(TRAIL).fill(9), n: 0 });
+  };
+  const tp = new THREE.Vector3();
+  const tSide = new THREE.Vector3();
+  const tSeg = new THREE.Vector3();
+  const tView = new THREE.Vector3();
+  const mist = new THREE.Color();
+  const updateTrails = (dt, power) => {
+    for (const t of trails) {
+      for (let i = 0; i < TRAIL; i++) t.age[i] += dt;
+      if (power > 0.01 && t.obj.visible !== false) {
+        t.obj.getWorldPosition(tp);
+        // a new point every 1/30 s; the newest point always sits on the emitter
+        if (t.n === 0 || t.age[0] > 1 / 30) {
+          for (let i = TRAIL - 1; i > 0; i--) {
+            t.pts[i].copy(t.pts[i - 1]);
+            t.age[i] = t.age[i - 1];
+          }
+          t.n = Math.min(TRAIL, t.n + 1);
+          t.age[0] = 0;
+        }
+        t.pts[0].copy(tp);
+      }
+      const live = t.n > 1 && t.age[1] < 1.8;
+      t.mesh.visible = live;
+      if (!live) {
+        if (power <= 0.01) t.n = 0;
+        continue;
+      }
+      const pos = t.mesh.geometry.attributes.position.array;
+      const col = t.mesh.geometry.attributes.color.array;
+      mist.copy(paint.mats.glow.emissive).lerp(hot, 0.75);
+      for (let i = 0; i < TRAIL; i++) {
+        const p = t.pts[Math.min(i, t.n - 1)];
+        const q = t.pts[Math.min(i + 1, t.n - 1)];
+        tSeg.subVectors(i < t.n - 1 ? p : t.pts[Math.max(0, i - 1)], i < t.n - 1 ? q : p);
+        tView.subVectors(stage.camera.position, p);
+        tSide.crossVectors(tSeg, tView).normalize();
+        const k = Math.min(1, t.age[i] / 1.8);
+        const w = t.width * (0.5 + 1.6 * k); // the mist spreads as it hangs in the air
+        tSide.multiplyScalar(w);
+        pos.set([p.x - tSide.x, p.y - tSide.y, p.z - tSide.z, p.x + tSide.x, p.y + tSide.y, p.z + tSide.z], i * 6);
+        const a = i >= t.n ? 0 : Math.pow(1 - k, 2.2) * Math.min(1, i / 3) * power * t.bright * 0.26;
+        col.set([mist.r * a, mist.g * a, mist.b * a, mist.r * a, mist.g * a, mist.b * a], i * 6);
+      }
+      t.mesh.geometry.attributes.position.needsUpdate = true;
+      t.mesh.geometry.attributes.color.needsUpdate = true;
+    }
+  };
+
   // rings of force: a flat ring that races outward and fades
   const RINGS = 16;
   const ringGeo = new THREE.RingGeometry(0.94, 1, 64, 1);
@@ -348,9 +422,12 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
   return {
     flames,
     thrust: 0, // how hard the engines are burning, set by the page each frame
+    trail: 0, // 0..1 how thick the vapour trails are, set by the page each frame
     spark,
     ring,
     grid,
+    fanBeam,
+    addTrail,
     // a hit with no sparks of its own: a flash of light and a camera shake
     kick(at, shakeBy = 0.1, flashBy = 1) {
       flash.position.copy(at);
@@ -448,6 +525,7 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
         beam.material.uniforms.uPower.value = k;
       }
       const fly = forms.params.fly;
+      updateTrails(dt, this.trail || 0);
       streaks.visible = fly > 0.05;
       if (streaks.visible) {
         const root = rig.root;

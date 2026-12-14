@@ -33,6 +33,16 @@ const CENTRE = [
   { id: 'core', node: 'core', parent: 'chest', label: 'Core', section: 'core', explode: [0, 0, 0.7], note: 'Reactor. Its light changes with what Kyvern is doing.' },
   { id: 'prow', node: 'prow', parent: 'chest', label: 'Prow', section: 'torso', explode: [0, 0, 0.6], stowed: true, note: 'Jet nose: hull, canopy, canards and chines. Folded inside the chest until he transforms.' },
   { id: 'helm', node: 'helm', parent: 'chest', label: 'Helm', section: 'helm', explode: [0, 0.45, 0], note: 'Head. Camera-aperture eyes under bronze brows, a light-line mouth, crown plates over a light seam, temple vents, wheel ears and a rear lens.' },
+  // the Drake's own parts (tools/drake_build.py): folded away until the Drake form brings them out.
+  // They are modelled in the Drake's pose, so his form turns the robot's joints and leaves these at rest.
+  { id: 'spine', node: 'drake_spine', parent: 'abdomen', label: 'Spine section', section: 'torso', stowed: true, explode: [0, 0.1, -0.5], note: 'Three armoured collars that slide out between his waist and chest, so the Drake has a long body.' },
+  { id: 'neck1', node: 'drake_neck1', parent: 'chest', label: 'Neck, lower', section: 'helm', stowed: true, explode: [0, 0.3, 0.2], note: 'Three neck collars and the collar ring. They rise out of his chest when the helm folds away.' },
+  { id: 'neck2', node: 'drake_neck2', parent: 'neck1', label: 'Neck, upper', section: 'helm', stowed: true, explode: [0, 0.3, 0.2], note: 'Two neck collars. They carry the head and let it look round.' },
+  { id: 'drakehead', node: 'drake_head', parent: 'neck2', label: 'Drake head', section: 'helm', stowed: true, explode: [0, 0.35, 0.45], note: 'Crest head: eyes sunk under a heavy brow, a cheekbone ledge, stepped muzzle plates, nostril vents, swept horns and a bronze crest.' },
+  { id: 'drakejaw', node: 'drake_jaw', parent: 'drakehead', label: 'Drake jaw', section: 'helm', stowed: true, explode: [0, -0.3, 0.3], note: 'Lower jaw on its own hinge: bronze teeth, side guards and a chin guard.' },
+  { id: 'tail1', node: 'drake_tail1', parent: 'pelvis', label: 'Tail, root', section: 'torso', stowed: true, explode: [0, -0.3, -0.15], note: 'The heavy first three tail collars. They balance the weight of the neck and head.' },
+  { id: 'tail2', node: 'drake_tail2', parent: 'tail1', label: 'Tail, middle', section: 'torso', stowed: true, explode: [0, -0.3, -0.15], note: 'Three middle tail collars.' },
+  { id: 'tail3', node: 'drake_tail3', parent: 'tail2', label: 'Tail, tip', section: 'torso', stowed: true, explode: [0, -0.3, -0.15], note: 'The last two collars and the crossed bronze blade.' },
 ];
 const SIDE = [
   { id: 'shoulder', parent: 'chest', label: 'Shoulder', section: 'shoulders', explode: [0.5, 0.12, 0], note: 'Ball joint that carries the arm.' },
@@ -63,7 +73,13 @@ export function buildFromBlender(rig, mats, gltf) {
   // Blender builds him at his own size; scale him to the page and put the hips where they land.
   const src = new THREE.Group();
   src.add(gltf.scene);
+  // measured on the robot alone: the Drake's folded-away parts stand outside him at rest
+  const drakeNodes = [];
+  gltf.scene.traverse((o) => /^drake_/.test(o.name) && !/^drake_/.test(o.parent?.name || '') && drakeNodes.push(o));
+  const homes = drakeNodes.map((o) => [o, o.parent]);
+  for (const o of drakeNodes) o.removeFromParent();
   src.scale.setScalar(HEIGHT / new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y);
+  for (const [o, p] of homes) p.add(o);
   src.updateMatrixWorld(true);
   rig.tilt.position.set(0, gltf.scene.getObjectByName('pelvis').getWorldPosition(new THREE.Vector3()).y, 0);
   rig.root.updateMatrixWorld(true);
@@ -195,7 +211,16 @@ export function buildFromBlender(rig, mats, gltf) {
 // Trim every part to BUILD. Children hang off a part's `shift`, not its `body`, so scaling a body
 // changes only that shell; the joint holder (pivot.parent) is what moves a joint.
 function applyBuild(rig, b) {
-  const sole = () => (rig.root.updateMatrixWorld(true), new THREE.Box3().setFromObject(rig.root).min.y);
+  // folded-away parts (the Drake's) are left out of the measure
+  const stowed = [...rig.parts.values()].filter((p) => p.stowed);
+  const sole = () => {
+    for (const p of stowed) p.pivot.scale.setScalar(1e-4);
+    rig.root.updateMatrixWorld(true);
+    const y = new THREE.Box3().setFromObject(rig.root).min.y;
+    for (const p of stowed) p.pivot.scale.setScalar(1);
+    rig.root.updateMatrixWorld(true);
+    return y;
+  };
   const before = sole();
   const L = b.legs || 1;
   const A = b.arms || 1;

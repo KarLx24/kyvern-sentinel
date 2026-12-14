@@ -14,7 +14,7 @@ import { loadBlenderSentinel, buildFromBlender, blenderForms, useBakedShading } 
 import { buildEffects } from './sentinel/effects.js';
 import { buildCore } from './sentinel/core.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
-import { addDrake, animateDrake } from './sentinel/drake.js';
+import { addDrake, animateDrake, DrakeActor } from './sentinel/drake.js';
 import { compactRig } from './framework/compact.js';
 import { buildAudio } from './sentinel/audio.js';
 import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, PACKS, FLAMES, formsForKit } from './sentinel/config.js';
@@ -59,6 +59,11 @@ const effects = buildEffects({ rig, stage, paint, forms, behaviour, kit });
 const reactor = buildCore({ rig, paint });
 const flameOf = (id) => FLAMES.find((f) => f.id === id) || FLAMES[0];
 const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit, flame: flameOf(query.get('flame')) }); // ?flame=plasma | afterburner | inferno ...
+// vapour trails off the jet's wing tips and booster nozzles
+for (const tip of arsenal.tips || []) effects.addTrail(tip, 0.022, 1);
+for (const p of arsenal.pods) effects.addTrail(p.flame, 0.045, 0.6);
+// the Drake's own moves: rearing to roar, bites, plasma breath, the eye beam, dust as he walks
+const actor = new DrakeActor({ rig, forms, effects, arsenal, stage, paint });
 if (gltf) useBakedShading(paint.mats, stage.scene);
 // Weld each part's still meshes into one mesh per material while the part is closed: about a
 // sixth of the draw calls. Left out: the boosters, wing blades and core (they move their own
@@ -623,6 +628,7 @@ function leapNow() {
 
 const audio = buildAudio({ app, forms, walker, behaviour, paint, effects, hud, query, manual });
 api.sound = audio;
+actor.audio = audio;
 function frame() {
   tick(Math.min(0.05, clock.getDelta()));
   if (!manual) requestAnimationFrame(frame);
@@ -690,6 +696,14 @@ function tick(real) {
   walker.auto.fwd = walker.pilot ? 0 : cruise * jet.speed;
   walker.auto.turn = walker.pilot ? 0 : cruise * Math.max(-1, Math.min(1, steer + jet.weave * Math.sin(time * 0.55) + jet.jink * jink));
   walker.auto.boost = cruise ? jet.boost * (jet.jink ? 0.4 + 0.6 * (Math.sin(time * 0.9) > 0.3) : 1) : 0;
+  // as the Drake on Guard he prowls a slow circle round the pad, unless you are looking at his parts
+  const asBeast = forms.current === 'drake';
+  const prowl = asBeast && !forms.busy && !rig.isOpen() && app.section === 'overview' && !app.tourStep && !homing ? behaviour.cur.prowl : 0;
+  if (prowl > 0.02 && !walker.pilot) {
+    walker.auto.fwd = 0.36 * prowl;
+    walker.auto.turn = 0.13 * prowl;
+  }
+  walker.quad = asBeast && !forms.busy;
   // combat and full throttle: a barrel roll every few seconds
   const rollAt = time % 6.5;
   const barrel = cruise && (jet.jink || jet.roll) && !walker.pilot && rollAt < 1.2 ? (1 - Math.cos((Math.PI * rollAt) / 1.2)) * Math.PI : 0;
@@ -718,9 +732,15 @@ function tick(real) {
   walker.update(dt, flying);
   // as the Drake he keeps his own stance: the states' robot poses are left out, and his neck,
   // head and tail move instead
+  // every state has its own Drake version (STATES[id].drake): its pose and moves replace the robot's
   const beast = forms.params.beast || 0;
-  behaviour.update(dt, st, flying ? 0.3 : beast > 0.02 ? 0.6 : 1);
-  animateDrake(drake, forms, { k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway });
+  const stNow = asBeast && st.drake ? { ...st, ...st.drake, pose: forms.busy ? {} : st.drake.pose || {}, drop: forms.busy ? 0 : st.drake.drop || 0 } : st;
+  behaviour.update(dt, stNow, flying ? 0.3 : beast > 0.02 && (forms.busy || !asBeast) ? 0.6 : 1, asBeast && beast > 0.5);
+  const act = actor.update(dt, { k: beast, st: stNow, cur: behaviour.cur, walker, active: asBeast && !forms.busy && beast > 0.98, time });
+  animateDrake(drake, forms, {
+    k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway,
+    roar: Math.max(act.roar, act.bite * 0.9, behaviour.cur.snarl * 0.5, behaviour.cur.breath * 0.55), lash: behaviour.cur.lash, low: behaviour.cur.low * (1 - act.roar),
+  });
   const leap = leapNow();
   if (leap) {
     // the wind-up: both knees bend before he springs
@@ -772,6 +792,7 @@ function tick(real) {
     cine = null;
   }
   if (leap && (leap.kick > 0.001 || leap.spin % (Math.PI * 2) > 0.001)) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(FORMS.drake.leap.lean * RAD * leap.kick, leap.spin, 0, 'YXZ'))); // leaning back into the kick as he turns
+  if (act.tilt) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(act.tilt, 0, 0))); // the Drake rears up about his hips
   if (walker.bank.pitch || walker.bank.roll || barrel) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll + barrel)));
   rig.update(dt);
 
@@ -803,11 +824,13 @@ function tick(real) {
   effects.thrust = (p.thrust * (0.85 + 0.15 * Math.sin(time * 31)) + Math.abs(walker.fwd) * (flying ? 3 : 0)) * (flying ? jet.thrust : 1) + behaviour.cur.beat * 1.2 + walker.boost * 4 + behaviour.cur.fire * 3;
   // the engine pads glow in the line's own colour; held well under white-out so their shape still reads
   paint.mats.thrust.emissiveIntensity = Math.min(1.1, effects.thrust * 0.3);
+  // vapour trails: faint at cruise, thick at speed, in a speed boost and in hard turns
+  effects.trail = flying ? p.fly * Math.min(1, 0.3 + Math.abs(walker.speed) / 26 + walker.boost * 0.5 + walker.kick * 0.6 + Math.abs(walker.turn) * 0.35 + (barrel ? 0.4 : 0)) : 0;
   effects.update(dt, time);
-  arsenal.update(dt, time, { flying, fly: p.fly, boost: walker.boost, fire: behaviour.cur.fire, overdrive: behaviour.cur.beat, heading: walker.heading, speed: walker.speed, open: rig.isOpen() });
+  arsenal.update(dt, time, { flying, fly: p.fly, boost: walker.boost, fire: behaviour.cur.fire, overdrive: behaviour.cur.beat, heading: walker.heading, speed: walker.speed, open: rig.isOpen(), mouth: act.mouth, aim: act.aim });
 
   const hover = flying ? Math.sin(time * 1.6) * 0.06 : 0;
-  rig.tilt.position.y = (model.hip || 1.98) + forms.height + (leap ? leap.y : 0) + walker.alt + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * calmW + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
+  rig.tilt.position.y = (model.hip || 1.98) + forms.height + (leap ? leap.y : 0) + walker.alt + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * (flying ? 0 : 1) + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
   focus.set(rig.root.position.x, 1.95 + (forms.height + walker.alt) * 0.85 + (leap ? leap.y * 0.92 : 0) + rig.lift * 0.7, rig.root.position.z);
   model.reactor.getWorldPosition(corePos);
   coreLight.position.copy(corePos).addScaledVector(tmp.set(0, 0, 1).applyQuaternion(rig.root.quaternion), 0.45);
@@ -834,7 +857,7 @@ function tick(real) {
     else if (walker.steering) caption = [walker.boost > 0.3 ? 'Sprinting' : 'Walking', 'Under your control · Shift for the turbo boosters'];
     else if (homing && flying) caption = ['Returning', 'Flying back to the pad'];
     else if (cruise && camFree) caption = [`${FORMS[forms.current].label} form`, 'Free camera: drag to look round him · double-click for the chase view'];
-    else caption = [`${FORMS[forms.current].label} form`, flying ? `${st.label}: ${jet.note.toLowerCase()} · W/A/S/D to take the controls` : `${FORMS[forms.current].caption} · ${st.label}: ${st.note.toLowerCase()}`];
+    else caption = [`${FORMS[forms.current].label} form`, flying ? `${st.label}: ${jet.note.toLowerCase()} · W/A/S/D to take the controls` : `${FORMS[forms.current].caption} · ${st.label}: ${((asBeast && st.drake?.note) || st.note).toLowerCase()}`];
   }
   hud.setCaption(caption[0], caption[1]);
   hud.setFlying(flying);

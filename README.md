@@ -10,10 +10,10 @@ Live: https://kyvern.sentinel.arklonlabs.com
 
 - **Click a part** and it comes apart to show the pieces it is made of. The camera does not move when you click.
 - **Sections** on the left open one group of parts (helm, core, torso, shoulders, arms, legs, boots, wings). **Teardown** takes every part apart; click it again for every piece.
-- **Form**: Sentinel (robot), Tron (armour goes dark and every edge lights up, on a light grid), Drake (his beast form, a wingless wyvern: he drops onto all fours, his arms are the front legs and his legs the haunches, the helm folds away and a neck, horned head and tail come out, and the boosters sit on his shoulders where wings would be; he gets there with a jump and a flying kick, changing in the air and landing on all fours; he walks, looks round, and opens his jaw when the boosters burn) and Fighter jet (he comes apart and rebuilds himself as a jet with two ignition boosters and flies a patrol route on his own, then flies back and lands). He lets go of his parts and locks them back as he changes.
+- **Form**: Sentinel (robot), Drake (his beast form, a wingless wyvern on four legs: he gets there with a jump and a spinning kick, changing in the air and landing on all fours; his arms are the front legs, his legs the haunches, his chest slides forward over a spine section so his body is long, the helm folds away and a two-joint neck rises with the crest head and its hinged jaw, a three-joint tail runs out with a bronze blade, and the boosters sit on his shoulders where wings would be; he trots on all four legs) and Fighter jet (he comes apart and rebuilds himself as a jet with two ignition boosters and flies a patrol route on his own, leaving vapour trails off his wing tips and nozzles, then flies back and lands). He lets go of his parts and locks them back as he changes.
 - **Wings**: Spread or Folded. Folded tucks them away behind his back. Spreading is staged: the arm swings up, then the blades slide out and fan open from the top.
 - **Colour line**: Obsidian is the locked design. Changing line sweeps the new paint across him.
-- **State**: Guard, Scan (head sweep with the visor beam), Combat (guard up, wings flared), Overdrive (reactor at full, wings beating), Onslaught (rocket racks up, guns, rockets and flares firing) and Standby (powered down, wings stowed). In Fighter jet form each state flies its own route: Guard a figure of eight, Scan search lanes, Combat crossing legs with barrel rolls, Overdrive long dashes with the ignition boosters lit and a speed boost on every leg, Onslaught attack runs with every launcher firing.
+- **State**: Guard, Scan (head sweep with the visor beam), Combat (guard up, wings flared), Overdrive (reactor at full, wings beating), Onslaught (rocket racks up, guns, rockets and flares firing) and Standby (powered down, wings stowed). In Fighter jet form each state flies its own route: Guard a figure of eight, Scan search lanes, Combat crossing legs with barrel rolls, Overdrive long dashes with the ignition boosters lit and a speed boost on every leg, Onslaught attack runs with every launcher firing. As the Drake each state is his own: Guard prowls round the pad, Scan puts his nose down and sweeps an eye beam, Combat crouches to pounce and snaps, Overdrive rears up and roars with the boosters lit, Onslaught breathes plasma with the rocket racks up on his back, and Standby lies down with his tail curled.
 - **Walk**: W A S D or the arrow keys (a touch pad shows on phones). In Fighter jet form the same keys fly him: W/S speed, A/D turn, E/Q climb and dive, Shift lights the boosters and gives a speed boost, H hands the controls back to him. There is no edge to the sky. Drag to look round him while he flies, and double-click for the chase view again.
 - **Sound**: every action has its own sound effect (transformation, each part locking in, states, boosters, sonic boom, turbines, footsteps, wings, teardown, colour change, menu clicks). The switch is top right, or press M. Sound starts after your first click, as browsers require, and your choice is remembered.
 - **Tour**: the Tour button takes him apart one part at a time, from the outside in. Each step shows a card saying what the part does and what it is made of, with Back, Pause and Next; the last step is every part apart, then he is rebuilt. Drag to turn, scroll to zoom, double-click to reset.
@@ -29,7 +29,7 @@ npm test         # checks the parts tree, teardown, forms, wings and tour
 
 It has to be served (not opened as a file) because it uses JavaScript modules. three.js is included in `vendor/`, so it works offline.
 
-Address options: `?line=vanguard`, `?form=vehicle` (or `drake`, `tron`), `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?compact=0` (draw every small mesh on its own, the slow way, to compare), `?kit=wings|jet|boosters` (how the wings and the ignition boosters share the model, see `KITS` in `src/sentinel/config.js`), `?sound=0` (no sound; the `?hud=0` robot is silent unless `?sound=1`).
+Address options: `?line=vanguard`, `?form=vehicle` (or `drake`), `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?compact=0` (draw every small mesh on its own, the slow way, to compare), `?kit=wings|jet|boosters` (how the wings and the ignition boosters share the model, see `KITS` in `src/sentinel/config.js`), `?sound=0` (no sound; the `?hud=0` robot is silent unless `?sound=1`).
 
 ## Driving him from Kyvern
 
@@ -38,7 +38,7 @@ The page exposes `window.sentinel`:
 ```js
 sentinel.setState('combat')     // guard | scan | combat | overdrive | onslaught | standby (the old idle, listening, thinking, speaking still work)
 sentinel.setWings(false)        // fold; true spreads
-sentinel.setForm('vehicle')     // sentinel | tron | drake | vehicle
+sentinel.setForm('vehicle')     // sentinel | drake | vehicle
 sentinel.setLine('cobalt')
 sentinel.open('legs')           // a section, 'teardown' or 'overview'
 sentinel.openPart('thigh_l')
@@ -57,7 +57,7 @@ See [docs/FRAMEWORK.md](docs/FRAMEWORK.md). In short: `src/framework/` is a smal
 
 ### Where the robot comes from
 
-The robot on the page is the Blender model. `tools/build_sentinel.py` builds him in Blender, `tools/export_glb.py` writes him out as `models/sentinel.glb`, and `src/sentinel/blender.js` turns each Blender joint into a part, so he keeps the teardown, forms, folding wings, walking and colour lines. To change his shape, edit the Blender script and export again (the steps are at the top of `tools/export_glb.py`).
+The robot on the page is the Blender model. `tools/build_sentinel.py` builds him in Blender, `tools/export_glb.py` writes him out as `models/sentinel.glb`, and `src/sentinel/blender.js` turns each Blender joint into a part, so he keeps the teardown, forms, folding wings, walking and colour lines. To change his shape, edit the Blender script and export again (the steps are at the top of `tools/export_glb.py`). The Drake's own parts (spine section, neck, head and jaw, tail) are in `tools/drake_build.py`, modelled in the Drake's pose and folded away in the file; `python3 tools/drake_preview.py -- --view three` renders him as the Drake in Blender.
 
 The first robot, written in code, is still in `src/sentinel/model.js`. Add `?model=coded` to the address to see it. The page also falls back to it if the model file fails to load.
 
