@@ -231,6 +231,9 @@ const api = {
 };
 window.sentinel = api;
 
+// the maker's signature, for anyone who opens the console
+console.log('%c◆ KYV %c Kyvern Sentinel SN-01 · built by Karl Salvador · Arklon Labs', 'color:#7fe3f0;font:700 14px sans-serif', 'color:#d9a441;font:12px sans-serif');
+
 // Kyvern's own UI can drive him from another frame: postMessage({ sentinel: ['setState', 'thinking'] })
 window.addEventListener('message', (e) => {
   const call = e.data && e.data.sentinel;

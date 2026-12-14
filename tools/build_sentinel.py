@@ -654,6 +654,26 @@ def kyv_mark(name, size, parent, at):
     prism(name + ' joint', [(0.088, 0.1), (0.188, 0), (0.088, -0.1), (-0.012, 0)], size, CORE, parent, at, 0.0, 0.012)
 
 
+def makers_mark(name, size, parent, at):
+    """Karl's maker's mark, a quiet signature: his initials K and S, cut square like a hallmark,
+    inside a bronze ring, lit like his seams. It is seated on the chest wall under the reactor, so it is hidden while he
+    is whole and found only when the core is taken out. `size` is the ring's radius."""
+    def bar(x0, y0, x1, y1):
+        return [(x0, y1), (x1, y1), (x1, y0), (x0, y0)]
+
+    n = 28
+    ring = [(math.sin(2 * math.pi * k / n), math.cos(2 * math.pi * k / n)) for k in range(n)]
+    for k in range(n):
+        a, b = ring[k], ring[(k + 1) % n]
+        prism(name + ' ring', [a, b, (b[0] * 0.91, b[1] * 0.91), (a[0] * 0.91, a[1] * 0.91)], size, T, parent, at, 0.0, 0.004)
+    k_parts = [bar(-0.62, -0.45, -0.46, 0.45), [(-0.42, 0), (-0.14, 0.45), (0.04, 0.45), (-0.24, 0)], [(-0.42, 0), (-0.24, 0), (0.04, -0.45), (-0.14, -0.45)]]
+    s_parts = [bar(0.16, 0.33, 0.62, 0.45), bar(0.16, 0.06, 0.28, 0.33), bar(0.16, -0.06, 0.62, 0.06), bar(0.5, -0.33, 0.62, -0.06), bar(0.16, -0.45, 0.62, -0.33)]
+    for pts in k_parts:
+        prism(name + ' K', pts, size, G, parent, at, 0.0, 0.004)
+    for pts in s_parts:
+        prism(name + ' S', pts, size, G, parent, at, 0.0, 0.004)
+
+
 def mx(pts, s):
     return [(x * s, z) for x, z in pts]
 
@@ -703,7 +723,7 @@ for s in (1, -1):
 # ---- chest ---------------------------------------------------------------------------------
 chest = empty('chest', abdomen, (0, 0, 0.7))  # world z 3.15
 CZ = 0.27  # core height on the chest
-loft('Rib cage', [dict(z=-0.02, w=0.5, d=0.34, c=0.07), dict(z=0.3, w=1.12, d=0.5, c=0.1), dict(z=0.62, w=1.04, d=0.44, c=0.1)], F, chest)
+rib_cage = loft('Rib cage', [dict(z=-0.02, w=0.5, d=0.34, c=0.07), dict(z=0.3, w=1.12, d=0.5, c=0.1), dict(z=0.62, w=1.04, d=0.44, c=0.1)], F, chest)
 arc = [(0.21 * math.cos(R(a)), CZ + 0.21 * math.sin(R(a))) for a in (-38, -10, 20, 50, 80)]
 pec = [(0.036, 0.66), (0.4, 0.72), (0.56, 0.61), (0.55, 0.26), (0.37, 0.0), (0.17, -0.05)] + arc
 lower = [(0.03, -0.01), (0.19, -0.03), (0.37, 0.03), (0.34, -0.1), (0.14, -0.15), (0.03, -0.1)]
@@ -734,6 +754,9 @@ plate('Back plate', [(-0.42, 0.66), (0.42, 0.66), (0.3, 0.02), (-0.3, 0.02)], 0.
 back_pack = loft('Back pack', [dict(z=0.05, w=0.44, d=0.18, c=0.05), dict(z=0.38, w=0.6, d=0.24, c=0.06), dict(z=0.6, w=0.46, d=0.18, c=0.05)], A2, chest, (0, 0.36, 0))
 lettering('Name mark', 'KYVERN', 0.062, G, chest, seat(back_pack, (0, 2, 0.535), (0, -1, 0), lift=0.001), spacing=1.25)
 crest('Back crest', 0.058, chest, seat(back_pack, (0, 2, 0.44), (0, -1, 0), lift=0.001))
+
+# Karl's signature, under the reactor: hidden until the core comes out
+makers_mark('Maker mark', 0.085, chest, seat(rib_cage, (0, -2, CZ), (0, 1, 0), lift=0.0005))
 
 # ---- core ----------------------------------------------------------------------------------
 core = empty('core', chest, (0, -0.2, CZ), (-6, 0, 0))
