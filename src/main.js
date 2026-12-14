@@ -81,6 +81,7 @@ let wingVel = 0; // how fast the wings are moving, so they ease in and out and c
 let homing = false; // true while he flies himself back to the pad
 let cine = null; // the camera move while he transforms
 let wasBursting = false; // was a full transformation playing last frame
+let kicked = false; // the kick has snapped out (so its sparks fire once)
 let leapWas = 0; // where he was in the Drake's jump last frame (0 before take-off, 1 after landing)
 let camFree = false; // the user took the camera in the vehicle form: no chase view or camera move until the next form change
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
@@ -179,7 +180,15 @@ const api = {
         const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
         const toHome = Math.atan2(Math.sin(homeAz - az), Math.cos(homeAz - az));
         cine = id === 'vehicle' ? { az, turn: 1.15, el, el2: 0.4, zoom: 1.75 } : { az, turn: toHome, el, el2: homeEl, zoom: 1.6 };
-      } else if (id === 'drake') stage.view(homeAz + 0.75, homeEl); // the Drake is long: seen from his front quarter
+      } else if (id === 'drake' || forms.from === 'drake') {
+        // the leap is filmed, not watched from a tripod: the camera comes in and swings round him
+        // as he spins, and ends on the Drake's front quarter (or the robot's front, going back)
+        const off = new THREE.Vector3().subVectors(stage.camera.position, stage.controls.target);
+        const az = Math.atan2(off.x, off.z);
+        const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
+        const goal = id === 'drake' ? homeAz + 0.75 : homeAz;
+        cine = { az, turn: Math.atan2(Math.sin(goal - az), Math.cos(goal - az)) - (id === 'drake' ? Math.PI * 0.6 : 0), el, el2: id === 'drake' ? 0.12 : homeEl, zoom: 1.38 };
+      }
       else if (id !== 'vehicle') stage.view(homeAz, homeEl); // every other form is seen from the front
     }
     hud.setForm(id);
@@ -602,10 +611,14 @@ function leapNow() {
   const [a, b] = out ? L.air : L.airBack;
   const u = (t - a) / (b - a);
   const air = u > 0 && u < 1 ? 4 * u * (1 - u) : 0;
-  const crouch = out ? ramp(t, 0, a * 0.7) * (1 - ramp(t, a * 0.7, a + 0.03)) : 0;
-  const land = ramp(t, b - 0.004, b + 0.025) * (1 - ramp(t, b + 0.025, b + 0.13));
-  const kick = out ? ramp(t, L.kick[0], L.kick[1]) * (1 - ramp(t, L.kick[2], L.kick[3])) : 0;
-  return { y: air * (out ? L.rise : L.riseBack) - 0.32 * crouch - 0.12 * land, crouch, kick, u };
+  const bump = (w) => ramp(t, w[0], w[1]) * (1 - ramp(t, w[2], w[3]));
+  const crouch = out ? ramp(t, 0, a * 0.75) * (1 - ramp(t, a * 0.75, a + 0.02)) : ramp(t, a - 0.1, a - 0.02) * (1 - ramp(t, a - 0.02, a + 0.02));
+  const land = ramp(t, b - 0.004, b + 0.02) * (1 - ramp(t, b + 0.02, b + 0.11));
+  const chamber = out ? bump(L.chamber) : 0;
+  const kick = out ? bump(L.kick) : 0;
+  // he turns once round as the kick goes out; the ease starts slow, whips through the kick and settles
+  const spin = out ? ramp(t, L.spin[0], L.spin[1]) * Math.PI * 2 : 0;
+  return { y: air * (out ? L.rise : L.riseBack) - (out ? 0.34 : 0.1) * crouch - 0.14 * land, crouch: out ? crouch : 0, chamber, kick, spin, u };
 }
 
 const audio = buildAudio({ app, forms, walker, behaviour, paint, effects, hud, query, manual });
@@ -717,7 +730,11 @@ function tick(real) {
       forms.nudge(`boot_${side}`, -0.63 * leap.crouch, 0, 0);
       forms.nudge(`shoulder_${side}`, 0.5 * leap.crouch, 0, 0);
     }
-    if (leap.kick > 0.001) for (const [id, v] of Object.entries(FORMS.drake.leap.pose)) forms.nudge(id, v[0] * RAD * leap.kick, v[1] * RAD * leap.kick, v[2] * RAD * leap.kick);
+    const L = FORMS.drake.leap;
+    for (const [k, pose] of [[leap.chamber, L.tuck], [leap.kick, L.pose]]) if (k > 0.001) for (const [id, v] of Object.entries(pose)) forms.nudge(id, v[0] * RAD * k, v[1] * RAD * k, v[2] * RAD * k);
+    // sparks off his heel as the kick snaps out
+    if (leap.kick > 0.6 && !kicked) effects.lock(rig.get('boot_r').pivot.getWorldPosition(lockAt));
+    kicked = leap.kick > 0.6;
     // a shockwave and a thump as he leaves the ground and as he lands
     if (leapWas <= 0 && leap.u > 0) effects.boom(lockAt.set(rig.root.position.x, 0.1, rig.root.position.z), 0.7);
     if (leapWas < 1 && leap.u >= 1) {
@@ -727,7 +744,7 @@ function tick(real) {
     }
     leapWas = leap.u;
   } else leapWas = 0;
-  forms.update(dt);
+  forms.update(dt * (leap ? 1 - 0.62 * leap.kick : 1)); // time slows as the kick lands, while the camera keeps moving
   if (tourWait && !forms.busy && !homing) {
     tourWait = false;
     tour.steps = tourSteps(); // for the form he is in now
@@ -754,7 +771,7 @@ function tick(real) {
     if (!camFree) stage.setZoom(1);
     cine = null;
   }
-  if (leap && leap.kick > 0.001) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(FORMS.drake.leap.lean * RAD * leap.kick, 0, 0))); // leaning back into the kick
+  if (leap && (leap.kick > 0.001 || leap.spin % (Math.PI * 2) > 0.001)) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(FORMS.drake.leap.lean * RAD * leap.kick, leap.spin, 0, 'YXZ'))); // leaning back into the kick as he turns
   if (walker.bank.pitch || walker.bank.roll || barrel) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll + barrel)));
   rig.update(dt);
 
@@ -791,7 +808,7 @@ function tick(real) {
 
   const hover = flying ? Math.sin(time * 1.6) * 0.06 : 0;
   rig.tilt.position.y = (model.hip || 1.98) + forms.height + (leap ? leap.y : 0) + walker.alt + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * calmW + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
-  focus.set(rig.root.position.x, 1.95 + (forms.height + walker.alt + (leap ? leap.y * 0.7 : 0)) * 0.85 + rig.lift * 0.7, rig.root.position.z);
+  focus.set(rig.root.position.x, 1.95 + (forms.height + walker.alt) * 0.85 + (leap ? leap.y * 0.92 : 0) + rig.lift * 0.7, rig.root.position.z);
   model.reactor.getWorldPosition(corePos);
   coreLight.position.copy(corePos).addScaledVector(tmp.set(0, 0, 1).applyQuaternion(rig.root.quaternion), 0.45);
   coreLight.color.copy(paint.mats.core.emissive);
