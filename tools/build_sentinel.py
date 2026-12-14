@@ -678,6 +678,12 @@ def mx(pts, s):
     return [(x * s, z) for x, z in pts]
 
 
+def rear(name, pts, depth, mat, parent, y, z=0.0, tilt=0.0, **kw):
+    """Armour plate that faces backward: it sits on y and its rolled, crowned face stands out to
+    y + depth. A plain plate() faces forward, which leaves his back a flat sheet."""
+    return plate(name, pts, depth, mat, parent, (0, y, z), (tilt, 0, 180), **kw)
+
+
 # ------------------------------------------------------------------------------------------
 # the Sentinel
 # ------------------------------------------------------------------------------------------
@@ -692,10 +698,17 @@ belt = plate('Belt plate', [(-0.3, 0.14), (0.3, 0.14), (0.35, 0.04), (0.2, -0.07
 kyv_mark('Kyv mark', 0.068, pelvis, seat(belt, (0, -2, 0.04), (0, 1, 0), lift=0.001))
 plate('Codpiece', [(-0.13, 0.1), (0.13, 0.1), (0.17, -0.06), (0.08, -0.4), (-0.08, -0.4), (-0.17, -0.06)], 0.13, A, pelvis, (0, -0.16, -0.04), (6, 0, 0), inset=0.035)
 plate('Codpiece rib', [(-0.05, 0.02), (0.05, 0.02), (0.035, -0.3), (-0.035, -0.3)], 0.03, A2, pelvis, (0, -0.285, -0.04), (6, 0, 0), inset=0.008, bevel=0.005)
-plate('Tail plate', [(-0.2, 0.14), (0.2, 0.14), (0.16, -0.02), (0.07, -0.26), (-0.07, -0.26), (-0.16, -0.02)], 0.1, A2, pelvis, (0, 0.28, 0), inset=0.02)
+rear('Tail plate', [(-0.2, 0.14), (0.2, 0.14), (0.16, -0.02), (0.07, -0.26), (-0.07, -0.26), (-0.16, -0.02)], 0.1, A2, pelvis, 0.18, inset=0.02)
+rear('Tail rib', [(-0.055, 0.07), (0.055, 0.07), (0.035, -0.2), (-0.035, -0.2)], 0.03, A, pelvis, 0.275, inset=0.008, bevel=0.005)
+for k in range(3):
+    box('Tail stripe', (0.11 - k * 0.02, 0.012, 0.016), T, pelvis, (0, 0.31, 0.02 - k * 0.045), bevel=0.002)
 cyl('Waist ring', 0.22, 0.06, T, pelvis, (0, 0.02, 0.17))
 gear('Waist gear', 0.25, 22, 0.03, F, pelvis, (0, 0.02, 0.13), 'y').rotation_euler = (R(90), 0, 0)
 for s in (1, -1):
+    # the same skirts behind, so his hips are armoured all the way round
+    rear('Rear skirt', mx([(0.2, 0.15), (0.42, 0.1), (0.47, -0.1), (0.34, -0.22), (0.22, -0.08)], s), 0.08, A, pelvis, 0.13, 0.02, inset=0.02)
+    rear('Rear skirt panel', mx([(0.25, 0.09), (0.39, 0.06), (0.42, -0.08), (0.34, -0.15), (0.26, -0.05)], s), 0.02, A2, pelvis, 0.208, 0.02, inset=0.008, bevel=0.004)
+    cyl('Tail piston', 0.02, 0.2, T, pelvis, (s * 0.17, 0.2, 0.2), 'z', rot=(0, s * 14, 0), seg=16, bevel=0.003)
     plate('Hip skirt', mx([(0.22, 0.16), (0.44, 0.1), (0.5, -0.1), (0.36, -0.2), (0.24, -0.06)], s), 0.09, A, pelvis, (0, -0.13, 0.02), (0, 0, 0), inset=0.02)
     plate('Hip guard', mx([(0.3, 0.1), (0.56, 0.06), (0.6, -0.2), (0.5, -0.42), (0.36, -0.34), (0.3, -0.12)], s), 0.06, A, pelvis, (0, -0.21, 0.0), (4, s * 14, 0), inset=0.02, bevel=0.01)
     plate('Hip guard panel', mx([(0.36, 0.02), (0.52, 0.0), (0.54, -0.18), (0.47, -0.3), (0.38, -0.24)], s), 0.02, A2, pelvis, (0, -0.268, 0.0), (4, s * 14, 0), inset=0.008, bevel=0.004)
@@ -719,6 +732,17 @@ for s in (1, -1):
     hose('Ab hose', abdomen, [(s * 0.2, -0.13, 0.66), (s * 0.23, -0.17, 0.4), (s * 0.19, -0.14, 0.08)], 0.014)
     hose('Ab hose', abdomen, [(s * 0.24, -0.08, 0.66), (s * 0.28, -0.11, 0.36), (s * 0.23, -0.08, 0.06)], 0.012)
     cyl('Waist piston sleeve', 0.036, 0.22, F, abdomen, (s * 0.142, -0.1, 0.16), 'z', rot=(0, s * -6, 0), seg=16, bevel=0.004)
+
+# his lower back: three plates lapped over the spine like scales, a light seam showing between them
+box('Spine light', (0.035, 0.012, 0.6), G, abdomen, (0, 0.165, 0.36), bevel=0)
+for i, (w, z) in enumerate([(0.17, 0.57), (0.155, 0.37), (0.14, 0.17)]):
+    pts = [(-w, 0.075), (w, 0.075), (w + 0.03, 0.01), (w - 0.05, -0.075), (0.0, -0.115), (-w + 0.05, -0.075), (-w - 0.03, 0.01)]
+    rear('Lumbar plate %d' % (i + 1), pts, 0.06, A, abdomen, 0.15 + 0.012 * i, z, tilt=-7, inset=0.02)
+    rear('Lumbar key %d' % (i + 1), [(-0.06, 0.03), (0.06, 0.03), (0.04, -0.045), (-0.04, -0.045)], 0.018, A2, abdomen, 0.212 + 0.012 * i, z + 0.012, tilt=-7, inset=0.007, bevel=0.004)
+for s in (1, -1):
+    cyl('Lumbar piston', 0.022, 0.6, T, abdomen, (s * 0.215, 0.185, 0.34), 'z', rot=(0, s * -5, 0), seg=16, bevel=0.003)
+    cyl('Lumbar piston sleeve', 0.034, 0.22, F, abdomen, (s * 0.205, 0.185, 0.16), 'z', rot=(0, s * -5, 0), seg=16, bevel=0.004)
+    hose('Back hose', abdomen, [(s * 0.3, 0.19, 0.68), (s * 0.34, 0.23, 0.4), (s * 0.29, 0.19, 0.06)], 0.014)
 
 # ---- chest ---------------------------------------------------------------------------------
 chest = empty('chest', abdomen, (0, 0, 0.7))  # world z 3.15
@@ -750,10 +774,32 @@ box('Sternum light', (0.03, 0.012, 0.1), G, chest, (0, -0.338, 0.6), (-6, 0, 0),
 lettering('Unit mark', 'SN-01', 0.058, G, chest, seat(pec[1], (0.226, -2, 0.505), (0, 1, 0), lift=0.001))
 crest('Crest', 0.086, chest, seat(pec[-1], (-0.226, -2, 0.505), (0, 1, 0), lift=0.001))
 cyl('Shoulder yoke', 0.09, 1.54, F, chest, (0, 0.02, 0.47), 'x')
-plate('Back plate', [(-0.42, 0.66), (0.42, 0.66), (0.3, 0.02), (-0.3, 0.02)], 0.1, A, chest, (0, 0.32, 0), inset=0.03)
+# ---- his back: built in layers like his front, so it has the same depth ----------------------
+rear('Back plate', [(-0.42, 0.66), (0.42, 0.66), (0.3, 0.02), (-0.3, 0.02)], 0.1, A, chest, 0.22, inset=0.03)
 back_pack = loft('Back pack', [dict(z=0.05, w=0.44, d=0.18, c=0.05), dict(z=0.38, w=0.6, d=0.24, c=0.06), dict(z=0.6, w=0.46, d=0.18, c=0.05)], A2, chest, (0, 0.36, 0))
 lettering('Name mark', 'KYVERN', 0.062, G, chest, seat(back_pack, (0, 2, 0.535), (0, -1, 0), lift=0.001), spacing=1.25)
 crest('Back crest', 0.058, chest, seat(back_pack, (0, 2, 0.44), (0, -1, 0), lift=0.001))
+# the dorsal keel: plates lapped down his spine over a light seam
+box('Dorsal light', (0.03, 0.012, 0.36), G, chest, (0, 0.487, 0.19), bevel=0)
+for i, (w, z) in enumerate([(0.085, 0.305), (0.078, 0.19), (0.07, 0.075)]):
+    pts = [(-w, 0.05), (w, 0.05), (w + 0.018, 0.0), (w * 0.6, -0.05), (0.0, -0.075), (-w * 0.6, -0.05), (-w - 0.018, 0.0)]
+    rear('Dorsal plate %d' % (i + 1), pts, 0.05, A, chest, 0.47 - 0.012 * i, z, tilt=-9, inset=0.016, bevel=0.008)
+# a guard behind the neck, leaning in toward the helm
+rear('Nape guard', [(-0.2, 0.09), (0.2, 0.09), (0.27, 0.0), (0.15, -0.1), (-0.15, -0.1), (-0.27, 0.0)], 0.07, A, chest, 0.27, 0.7, tilt=16, inset=0.022)
+rear('Nape panel', [(-0.12, 0.05), (0.12, 0.05), (0.16, 0.0), (0.09, -0.055), (-0.09, -0.055), (-0.16, 0.0)], 0.02, A2, chest, 0.335, 0.7, tilt=16, inset=0.008, bevel=0.004)
+for s in (1, -1):
+    # each back thruster in a stepped seat, with a lit throat and a stack of cooling fins under it
+    cyl('Thruster seat', 0.135, 0.07, A, chest, (s * 0.2, 0.455, 0.36), 'y', seg=32, bevel=0.012)
+    cyl('Thruster bore', 0.082, 0.012, VIS, chest, (s * 0.2, 0.586, 0.36), 'y', seg=28, bevel=0)
+    torus('Thruster light', 0.058, 0.009, G, chest, (s * 0.2, 0.592, 0.36), 'y')
+    vents('Back fin', chest, (s * 0.2, 0.41, 0.2), 4, (0.17, 0.17, 0.018), (s * -0.008, -0.006, -0.046), F, (-14, 0, 0))
+    # shoulder blades: a raised plate each side, angled out from the spine
+    blade = [(0.3, 0.63), (0.5, 0.6), (0.58, 0.42), (0.5, 0.2), (0.36, 0.12), (0.31, 0.3)]
+    rear('Shoulder blade', mx(blade, s), 0.06, A2, chest, 0.26, inset=0.02)
+    rear('Shoulder blade panel', mx([(0.36, 0.56), (0.47, 0.54), (0.51, 0.42), (0.46, 0.27), (0.38, 0.24)], s), 0.02, A, chest, 0.318, inset=0.008, bevel=0.004)
+    cyl('Back strut', 0.02, 0.36, T, chest, (s * 0.44, 0.33, 0.5), 'x', rot=(0, s * 24, 0), seg=14, bevel=0.003)
+    cyl('Back strut sleeve', 0.032, 0.16, F, chest, (s * 0.36, 0.33, 0.465), 'x', rot=(0, s * 24, 0), seg=14, bevel=0.004)
+    marker(chest, (s * 0.5, 0.325, 0.07 + 0.52), 0.07, 0.022, (0, 0, s * 20))
 
 # Karl's signature, under the reactor: hidden until the core comes out
 makers_mark('Maker mark', 0.085, chest, seat(rib_cage, (0, -2, CZ), (0, 1, 0), lift=0.0005))
@@ -1133,6 +1179,11 @@ def build_side(tag, mirror):
     box('Thigh side plate', (0.04, 0.3, 0.46), A, th, (0.2, 0.0, -0.42), (0, 3, 0), bevel=0.012)
     box('Thigh side panel', (0.02, 0.2, 0.28), A2, th, (0.225, 0.0, -0.42), (0, 3, 0), bevel=0.006)
     vents('Thigh vent', th, (-0.19, 0.0, -0.3), 4, (0.02, 0.2, 0.03), (0.004, 0, -0.06), F)
+    # hamstring armour: a plate down the back of the thigh beside the piston
+    rear('Hamstring plate', [(-0.2, -0.16), (-0.06, -0.14), (-0.05, -0.5), (-0.08, -0.82), (-0.17, -0.82), (-0.21, -0.5)], 0.05, A, th, 0.165, inset=0.016, bevel=0.008)
+    rear('Hamstring panel', [(-0.165, -0.26), (-0.095, -0.25), (-0.09, -0.5), (-0.105, -0.7), (-0.15, -0.7), (-0.17, -0.5)], 0.016, A2, th, 0.214, inset=0.006, bevel=0.003)
+    for k in range(2):
+        box('Hamstring stripe', (0.09, 0.012, 0.016), T, th, (0.13, 0.228, -0.74 - k * 0.035), bevel=0.002)
     hose('Thigh hose', th, [(-0.1, 0.17, -0.12), (-0.14, 0.2, -0.45), (-0.08, 0.16, -0.82)], 0.016)
     cyl('Thigh piston sleeve', 0.036, 0.2, F, th, (0.0, 0.2, -0.32), seg=14, bevel=0.004)
     cyl('Thigh piston', 0.024, 0.46, T, th, (0.0, 0.2, -0.45), seg=14, bevel=0.003)
