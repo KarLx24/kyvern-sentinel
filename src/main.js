@@ -15,7 +15,7 @@ import { buildEffects } from './sentinel/effects.js';
 import { buildCore } from './sentinel/core.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
 import { buildAudio } from './sentinel/audio.js';
-import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, PACKS, formsForKit } from './sentinel/config.js';
+import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, PACKS, FLAMES, formsForKit } from './sentinel/config.js';
 
 const query = new URLSearchParams(location.search);
 const pick = (key, table, fallback) => (table[query.get(key)] ? query.get(key) : fallback);
@@ -54,7 +54,8 @@ const behaviour = new Behaviour(forms);
 stage.scene.add(rig.root);
 const effects = buildEffects({ rig, stage, paint, forms, behaviour, kit });
 const reactor = buildCore({ rig, paint });
-const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit });
+const flameOf = (id) => FLAMES.find((f) => f.id === id) || FLAMES[0];
+const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit, flame: flameOf(query.get('flame')) }); // ?flame=plasma | afterburner | inferno ...
 if (gltf) useBakedShading(paint.mats, stage.scene);
 
 const app = {
@@ -94,6 +95,7 @@ const hud = new Hud(
     sections,
     forms: FORMS,
     lines: LINES,
+    flames: FLAMES,
     states: STATES,
     spec: SPEC,
     meters: METERS,
@@ -105,6 +107,7 @@ const hud = new Hud(
     section: (id) => api.open(id === app.section && id !== 'teardown' ? 'overview' : id),
     form: (id) => api.setForm(id),
     line: (id) => api.setLine(id),
+    flame: (id) => api.setFlame(id),
     state: (id) => api.setState(id),
     wings: (open) => api.setWings(open),
     zoom: (d) => hud.setZoom(stage.setZoom(stage.zoom * (d > 0 ? 1.15 : 1 / 1.15))),
@@ -173,6 +176,13 @@ const api = {
   },
   setLine(id) {
     if (paint.set(id)) hud.setLine(id, paint.line().roles.glow);
+  },
+  // the colour his boosters burn: an id from FLAMES ('auto' follows the paint line)
+  setFlame(id) {
+    const f = flameOf(id);
+    app.flame = f.id;
+    arsenal.setFlame(f);
+    hud.setFlame(f.id);
   },
   setState(id) {
     id = STATE_ALIAS[id] || id;
@@ -763,6 +773,7 @@ hud.setSpeed(app.speed);
 const shown = [...rig.parts.values()].filter((q) => (winged || !/^(wingdrive|blades)_/.test(q.id)));
 hud.setParts(shown.length, shown.reduce((n, q) => n + q.subs.length, 0));
 hud.setLine(paint.current, paint.line().roles.glow);
+hud.setFlame(flameOf(query.get('flame')).id);
 hud.setState(app.state);
 hud.setWings(app.wings);
 hud.setSection('overview');

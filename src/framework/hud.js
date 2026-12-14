@@ -161,6 +161,16 @@ export class Hud {
     for (const l of cfg.lines) this.lineOpts[l.id] = option(mLine, `${sw(l)}${l.name}`, () => on.line(l.id));
     this.swatchOf = Object.fromEntries(cfg.lines.map((l) => [l.id, `${sw(l)}${l.name}`]));
 
+    // what colour his boosters burn, when the robot has a choice of flames
+    this.flameOpts = {};
+    if (cfg.flames) {
+      const mFlame = menuButton('flame', 'Flame');
+      mFlame.classList.add('two');
+      const tag = (f) => `${f.swatch ? `<i class="sw" style="--a:${f.swatch[0]};--b:${f.swatch[1]};--c:${f.swatch[2]}"></i>` : ''}${f.name}`;
+      for (const f of cfg.flames) this.flameOpts[f.id] = option(mFlame, tag(f), () => on.flame(f.id));
+      this.flameTag = Object.fromEntries(cfg.flames.map((f) => [f.id, tag(f)]));
+    }
+
     this.stateOpts = {};
     const mState = menuButton('state', 'State');
     for (const [id, s] of Object.entries(cfg.states)) this.stateOpts[id] = option(mState, s.label, () => on.state(id), s.note || '');
@@ -281,6 +291,12 @@ export class Hud {
   setForm(id) {
     this.pick(this.formOpts, id);
     this.menuButtons.form.cur.textContent = this.plate.form.textContent = this.cfg.forms[id].label;
+  }
+
+  setFlame(id) {
+    if (!this.menuButtons.flame) return;
+    this.pick(this.flameOpts, id);
+    this.menuButtons.flame.cur.innerHTML = this.flameTag[id];
   }
 
   setLine(id, accent) {

@@ -33,6 +33,20 @@ export const LINES = [
   line('stealth', 'Stealth', '#101114', '#27292e', '#08080a', '#3c4047', '#ff2a2a', '#ff2a2a'),
 ];
 
+// Booster flames. `color` is the body of the flame, `core` its white-hot heart and `tip` the colour it
+// burns out to at the far end (left out, the flame keeps one colour). 'auto' follows the paint line's light.
+export const FLAMES = [
+  { id: 'auto', name: 'Match paint' },
+  { id: 'plasma', name: 'Plasma', color: '#2fd4ff', core: '#f2feff' },
+  { id: 'afterburner', name: 'Afterburner', color: '#3f7dff', core: '#fff6e6', tip: '#ff7a1c' },
+  { id: 'inferno', name: 'Inferno', color: '#ff6412', core: '#fff1c9', tip: '#ff2a12' },
+  { id: 'solar', name: 'Solar', color: '#ffc02e', core: '#fffbe8' },
+  { id: 'ion', name: 'Ion', color: '#8f5bff', core: '#f3eaff', tip: '#3fa9ff' },
+  { id: 'aurora', name: 'Aurora', color: '#2affc3', core: '#f0fff8', tip: '#b45cff' },
+  { id: 'viridian', name: 'Viridian', color: '#39f26b', core: '#f2ffe6' },
+  { id: 'crimson', name: 'Crimson', color: '#ff2440', core: '#ffe9e2' },
+].map((f) => ({ ...f, swatch: f.color ? [f.color, f.tip || f.color, f.core] : null }));
+
 // Forms. Joint angles are degrees [x, y, z] on top of the model's rest pose. Left and right use
 // the same numbers because the right side is a mirror of the left.
 //   grid  0..1  the light-line look: armour goes dark and its edges light up
