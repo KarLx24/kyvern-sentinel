@@ -14,6 +14,7 @@ import { loadBlenderSentinel, buildFromBlender, blenderForms, useBakedShading } 
 import { buildEffects } from './sentinel/effects.js';
 import { buildCore } from './sentinel/core.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
+import { addDrake, animateDrake } from './sentinel/drake.js';
 import { buildAudio } from './sentinel/audio.js';
 import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, PACKS, FLAMES, formsForKit } from './sentinel/config.js';
 
@@ -45,6 +46,7 @@ const model = gltf ? buildFromBlender(rig, paint.mats, gltf) : buildSentinel(rig
 const kit = KITS[query.get('kit')] || KITS.default;
 const pack = PACKS[query.get('pack')]?.scale ? PACKS[query.get('pack')] : PACKS[PACKS.default]; // how they sit on his back: ?pack=classic | tucked | armour
 addBoosters(rig, paint.mats, kit, pack); // real parts, so they must exist before the forms measure him
+const drake = addDrake(rig, paint.mats); // the Drake form's own neck, head and tail, stowed until he is the Drake
 const winged = kit !== 'boosters';
 if (!winged) Object.assign(METERS.find((x) => x.id === 'span'), { label: 'Booster burn', unit: '%' });
 const sections = [...SECTIONS.filter((s) => winged || s.id !== 'wings'), BOOSTER_SECTION];
@@ -171,7 +173,8 @@ const api = {
         const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
         const toHome = Math.atan2(Math.sin(homeAz - az), Math.cos(homeAz - az));
         cine = id === 'vehicle' ? { az, turn: 1.15, el, el2: 0.4, zoom: 1.75 } : { az, turn: toHome, el, el2: homeEl, zoom: 1.6 };
-      } else if (id !== 'vehicle') stage.view(homeAz, homeEl); // every other form is seen from the front
+      } else if (id === 'drake') stage.view(homeAz + 0.75, homeEl); // the Drake is long: seen from his front quarter
+      else if (id !== 'vehicle') stage.view(homeAz, homeEl); // every other form is seen from the front
     }
     hud.setForm(id);
   },
@@ -351,7 +354,7 @@ const tour = new Tour(tourSteps(), {
   progress: (k) => hud.setProgress(k),
 });
 function tourStart() {
-  if (forms.current === 'vehicle') api.setForm('sentinel'); // never taken apart half way through a change
+  if (forms.current === 'vehicle' || forms.current === 'drake') api.setForm('sentinel'); // the tour takes the robot apart, so he stands up first
   openThing('overview');
   tourWait = true;
   hud.setChapter('wait');
@@ -551,7 +554,7 @@ function telemetry(dt) {
     hyd: { value: Math.round(182 + busy * 46 + Math.sin(performance.now() / 900) * 3), level: 0.55 + busy * 0.4 },
     thrust: { value: Math.round(Math.min(1, thrust) * 76), level: thrust },
     span: winged ? { value: (1.3 + 6.1 * Math.min(1, spanDeg / 86) * wing).toFixed(1), level: (spanDeg / 110) * wing } : { value: Math.round(arsenal.power * 100), level: arsenal.power, hot: arsenal.power > 0.85 },
-    alt: { value: ((forms.height + walker.alt) * 34 + rig.lift).toFixed(1), level: (forms.height + walker.alt) / 11 },
+    alt: { value: (Math.max(0, forms.height + walker.alt) * 34 + rig.lift).toFixed(1), level: Math.max(0, forms.height + walker.alt) / 11 }, // the Drake crouches below standing height: still on the ground
     speed: { value: Math.round(speed), level: speed / 900 },
     cell: { value: Math.round(battery), level: battery / 100 },
   });
@@ -663,7 +666,11 @@ function tick(real) {
   effects.turbo = Math.max(walker.boost, flying ? 0 : behaviour.cur.fire);
   stage.padHold = flying;
   walker.update(dt, flying);
-  behaviour.update(dt, st, flying ? 0.3 : 1);
+  // as the Drake he keeps his own stance: the states' robot poses are left out, and his neck,
+  // head and tail move instead
+  const beast = forms.params.beast || 0;
+  behaviour.update(dt, st, flying ? 0.3 : beast > 0.02 ? 0.6 : 1);
+  animateDrake(drake, forms, { k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway });
   forms.update(dt);
   if (tourWait && !forms.busy && !homing) {
     tourWait = false;
@@ -703,7 +710,7 @@ function tick(real) {
   wingVel += wingAcc * dt;
   wing = Math.max(0, Math.min(1, wing + wingVel * dt));
   // states add to the fan: combat flares it wider, overdrive beats it
-  const calmW = flying ? 0 : 1;
+  const calmW = flying ? 0 : 1 - beast;
   const beat = Math.sin(time * 4.6) * behaviour.cur.beat * calmW;
   wingNow.top = p.fanTop + (behaviour.cur.flare * 16 + beat * 10) * calmW;
   wingNow.bottom = p.fanBottom + (behaviour.cur.flare * -6 + beat * 16) * calmW;

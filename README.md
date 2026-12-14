@@ -10,7 +10,7 @@ Live: https://kyvern.sentinel.arklonlabs.com
 
 - **Click a part** and it comes apart to show the pieces it is made of. The camera does not move when you click.
 - **Sections** on the left open one group of parts (helm, core, torso, shoulders, arms, legs, boots, wings). **Teardown** takes every part apart; click it again for every piece.
-- **Form**: Sentinel (robot), Tron (armour goes dark and every edge lights up, on a light grid) and Fighter jet (he comes apart and rebuilds himself as a jet with two ignition boosters and flies a patrol route on his own, then flies back and lands). He lets go of his parts and locks them back as he changes.
+- **Form**: Sentinel (robot), Tron (armour goes dark and every edge lights up, on a light grid), Drake (his beast form, a wingless wyvern: he drops onto all fours, his arms are the front legs and his legs the haunches, the helm folds away and a neck, horned head and tail come out, and the boosters sit on his shoulders where wings would be; he walks, looks round, and opens his jaw when the boosters burn) and Fighter jet (he comes apart and rebuilds himself as a jet with two ignition boosters and flies a patrol route on his own, then flies back and lands). He lets go of his parts and locks them back as he changes.
 - **Wings**: Spread or Folded. Folded tucks them away behind his back. Spreading is staged: the arm swings up, then the blades slide out and fan open from the top.
 - **Colour line**: Obsidian is the locked design. Changing line sweeps the new paint across him.
 - **State**: Guard, Scan (head sweep with the visor beam), Combat (guard up, wings flared), Overdrive (reactor at full, wings beating), Full Throttle (rocket racks up, guns, rockets and flares firing) and Standby (powered down, wings stowed). In Fighter jet form each state flies its own route: Guard a figure of eight, Scan search lanes, Combat crossing legs with barrel rolls, Overdrive long dashes with the ignition boosters lit and a speed boost on every leg, Full Throttle attack runs with every launcher firing.
@@ -29,7 +29,7 @@ npm test         # checks the parts tree, teardown, forms, wings and tour
 
 It has to be served (not opened as a file) because it uses JavaScript modules. three.js is included in `vendor/`, so it works offline.
 
-Address options: `?line=vanguard`, `?form=vehicle`, `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?kit=wings|jet|boosters` (how the wings and the ignition boosters share the model, see `KITS` in `src/sentinel/config.js`), `?sound=0` (no sound; the `?hud=0` robot is silent unless `?sound=1`).
+Address options: `?line=vanguard`, `?form=vehicle` (or `drake`, `tron`), `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?kit=wings|jet|boosters` (how the wings and the ignition boosters share the model, see `KITS` in `src/sentinel/config.js`), `?sound=0` (no sound; the `?hud=0` robot is silent unless `?sound=1`).
 
 ## Driving him from Kyvern
 
@@ -38,7 +38,7 @@ The page exposes `window.sentinel`:
 ```js
 sentinel.setState('combat')     // guard | scan | combat | overdrive | fullthrottle | standby (the old idle, listening, thinking, speaking still work)
 sentinel.setWings(false)        // fold; true spreads
-sentinel.setForm('vehicle')     // sentinel | tron | vehicle
+sentinel.setForm('vehicle')     // sentinel | tron | drake | vehicle
 sentinel.setLine('cobalt')
 sentinel.open('legs')           // a section, 'teardown' or 'overview'
 sentinel.openPart('thigh_l')

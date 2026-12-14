@@ -51,13 +51,14 @@ export const FLAMES = [
 // the same numbers because the right side is a mirror of the left.
 //   grid  0..1  the light-line look: armour goes dark and its edges light up
 //   fly   0..1  he flies a patrol circuit on his own
+//   beast 0..1  he is the Drake: on all fours, his own neck, head and tail out
 const pair = (name, v) => ({ [`${name}_l`]: v, [`${name}_r`]: v });
 export const FORMS = {
   sentinel: {
     label: 'Sentinel',
     caption: 'Robot form, standing watch',
     joints: { ...pair('shoulder', [4, 0, 9]), ...pair('forearm', [-16, 0, -3]), ...pair('thigh', [-2, 0, 7]), ...pair('knee', [5, 0, 0]), ...pair('boot', [-3, 0, -7]) },
-    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0 },
+    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 0 },
   },
   tron: {
     label: 'Tron',
@@ -68,7 +69,7 @@ export const FORMS = {
       ...pair('thigh', [-5, 0, 5]), ...pair('knee', [9, 0, 0]), ...pair('boot', [-4, 0, -5]),
       ...pair('wingdrive', [0, 0, 10]),
     },
-    params: { fanTop: 34, fanBottom: -18, thrust: 0.3, wingBeat: 0.15, grid: 1, fly: 0 },
+    params: { fanTop: 34, fanBottom: -18, thrust: 0.3, wingBeat: 0.15, grid: 1, fly: 0, beast: 0 },
   },
   vehicle: {
     label: 'Fighter jet',
@@ -112,7 +113,38 @@ export const FORMS = {
       [0.6, 0.86, ['booster']],
       [0.68, 0.94, ['wingdrive', 'blades']],
     ],
-    params: { fanTop: 34, fanBottom: 50, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1 },
+    params: { fanTop: 34, fanBottom: 50, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1, beast: 0 },
+  },
+  drake: {
+    label: 'Drake',
+    caption: 'Beast form: a wingless wyvern on all fours, boosters on his shoulders',
+    // Kyvern is one letter from wyvern. He drops forward onto all fours: his body lies level, his
+    // waist stretches over the spine section, his arms are the front legs and his legs fold under
+    // him as haunches. The helm folds away and the neck and horned head rise from his collar; the
+    // tail runs out from the back of his hips; the boosters open out and sit on his shoulders
+    // where wings would be (he has boosters, not wings).
+    // `tilt` lays the whole body forward about the hips and `height` lowers the hips to the crouch.
+    tilt: [84, 0, 0],
+    height: -1.04,
+    duration: 5,
+    joints: {
+      abdomen: [-8, 0, 0], chest: [-9, 0, 0],
+      ...pair('shoulder', [-50, 0, 4]), ...pair('forearm', [-30, 0, 0]),
+      ...pair('thigh', [-154, 0, 6]), ...pair('knee', [130, 0, 0]), ...pair('boot', [-58, 0, -6]),
+      neck1: [-16, 0, 0], neck2: [-26, 0, 0], drakehead: [-12, 0, 0],
+      tail1: [2, 0, 0], tail2: [12, 0, 0], tail3: [18, 0, 0],
+    },
+    move: { chest: [0, 0.45, 0], booster: [0.3, -0.12, -0.06] },
+    scale: { helm: 0, spine: 1, neck1: 1, neck2: 1, drakehead: 1, tail1: 1, tail2: 1, tail3: 1 },
+    steps: [
+      [0.0, 0.5, ['body', 'pelvis', 'abdomen', 'chest', 'core', 'spine', 'thigh', 'knee', 'boot']],
+      [0.08, 0.55, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand']],
+      [0.4, 0.6, ['helm']],
+      [0.5, 0.8, ['neck1', 'neck2', 'booster']],
+      [0.6, 0.9, ['drakehead', 'tail1']],
+      [0.7, 1.0, ['tail2', 'tail3']],
+    ],
+    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 1 },
   },
 };
 
@@ -157,7 +189,7 @@ export function formsForKit(forms, kit, pack = PACKS[PACKS.default]) {
   const out = {};
   for (const [id, f] of Object.entries(forms)) {
     const scale = { ...f.scale };
-    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : pack.scale;
+    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : id === 'drake' ? 0.6 : pack.scale;
     else if (id === 'vehicle') scale.booster = 0.82;
     if (kit === 'boosters' || (kit === 'jet' && id === 'vehicle')) scale.wingdrive = 0;
     out[id] = { ...f, scale };

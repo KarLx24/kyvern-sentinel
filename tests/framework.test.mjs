@@ -5,6 +5,7 @@ import { Rig } from '../src/framework/rig.js';
 import { Forms } from '../src/framework/forms.js';
 import { Tour } from '../src/framework/tour.js';
 import { buildSentinel, SECTIONS } from '../src/sentinel/model.js';
+import { addDrake } from '../src/sentinel/drake.js';
 import { ROLES, LINES, FORMS, STATES, TOUR, ROUTES, KITS, formsForKit } from '../src/sentinel/config.js';
 
 const mats = Object.fromEntries(Object.keys(ROLES).map((r) => [r, new THREE.MeshStandardMaterial()]));
@@ -12,6 +13,12 @@ const build = () => {
   const rig = new Rig();
   const model = buildSentinel(rig, mats);
   return { rig, model };
+};
+const DRAKE_PARTS = ['spine', 'neck1', 'neck2', 'drakehead', 'tail1', 'tail2', 'tail3'];
+const buildWithDrake = () => {
+  const made = build();
+  made.drake = addDrake(made.rig, mats);
+  return made;
 };
 const settle = (rig, forms) => {
   for (let i = 0; i < 900; i++) {
@@ -72,7 +79,7 @@ test('teardown lifts the robot so the legs never go through the floor', () => {
 });
 
 test('forms only name joints that exist, and a form change arrives', () => {
-  const { rig } = build();
+  const { rig } = buildWithDrake();
   for (const [id, f] of Object.entries(FORMS)) {
     // pauldrons are their own joint only on the Blender model; the coded fallback simply ignores them
     for (const joint of Object.keys(f.joints || {})) assert.ok(rig.parts.has(joint) || /^pauldron_/.test(joint), `${id}: ${joint}`);
@@ -86,6 +93,38 @@ test('forms only name joints that exist, and a form change arrives', () => {
   assert.equal(forms.params.fanTop, FORMS.vehicle.params.fanTop);
   assert.ok(Math.abs(forms.height - FORMS.vehicle.height) < 1e-9);
   assert.equal(forms.set('vehicle'), false);
+});
+
+test('the Drake brings out his neck, head and tail, and folds them away again', () => {
+  const { rig, drake } = buildWithDrake();
+  assert.equal(rig.parts.size, 26 + DRAKE_PARTS.length);
+  for (const id of DRAKE_PARTS) {
+    const p = rig.get(id);
+    assert.ok(p.stowed, `${id} is stowed`);
+    assert.ok(p.subs.length >= 2, `${id} has pieces`);
+    assert.ok(rig.sections.has(p.section), `${id} belongs to a section`);
+    assert.ok(p.note, `${id} has a note`);
+  }
+  assert.ok(drake.jaw && drake.tails.length === 3);
+  const forms = new Forms(rig, FORMS, 'sentinel');
+  settle(rig, forms);
+  for (const id of DRAKE_PARTS) assert.ok(!rig.get(id).pivot.visible, `${id} is hidden on the robot`);
+  assert.ok(rig.get('helm').pivot.visible);
+  assert.equal(forms.set('drake'), true);
+  settle(rig, forms);
+  assert.ok(!forms.busy);
+  assert.equal(forms.params.beast, 1);
+  for (const id of DRAKE_PARTS) assert.ok(rig.get(id).pivot.visible && rig.get(id).pivot.scale.x > 0.99, `${id} is out on the Drake`);
+  assert.ok(!rig.get('helm').pivot.visible, 'the helm folds away');
+  // the head ends up ahead of the hips and the tail tip behind them
+  rig.root.updateMatrixWorld(true);
+  const z = (id) => rig.get(id).pivot.getWorldPosition(new THREE.Vector3()).z;
+  assert.ok(z('drakehead') > 0.8, 'head forward');
+  assert.ok(z('tail3') < -0.8, 'tail back');
+  forms.set('sentinel');
+  settle(rig, forms);
+  for (const id of DRAKE_PARTS) assert.ok(!rig.get(id).pivot.visible, `${id} folds away again`);
+  assert.equal(forms.params.beast, 0);
 });
 
 test('wings fold away and spread again', () => {
