@@ -126,21 +126,32 @@ export const FORMS = {
     // `tilt` lays the whole body forward about the hips and `height` lowers the hips to the crouch.
     tilt: [84, 0, 0],
     height: -1.04,
-    duration: 6.5,
-    // He does not bend over to change. He crouches, jumps, throws a flying kick, changes in the
-    // air and lands on all fours. Going back he springs up off all fours and unfolds before he lands.
+    duration: 3.4,
+    // He does not bend over to change. He drops into a crouch, springs up, pulls his knee in and
+    // snaps out a spinning kick as he turns once round in the air, then folds into the Drake on the
+    // way down and lands on all fours. It runs at the speed a real jump takes: about 1.3 s in the
+    // air (a slow jump reads as floating). Going back he springs up off all fours and unfolds.
     //   air      [from, to] the part of the change he is off the ground for, and `rise` how high (m)
-    //   kick     [in, held from, held to, out] when the kick pose comes in and goes, and `pose` the
-    //            joint turns it adds (degrees) with `lean` how far the whole body leans back
-    //   airBack, riseBack   the same jump for the change back to the robot
+    //   chamber  [in, held from, held to, out] the knee pulled in before the kick, and its pose
+    //   kick     the same four times for the kick itself; `pose` is the joint turns it adds (degrees),
+    //            `lean` how far the whole body leans back, and `spin` [from, to] when he turns round
+    //   airBack, riseBack   the jump for the change back to the robot
     leap: {
-      air: [0.09, 0.84], rise: 1.9, kick: [0.12, 0.2, 0.33, 0.42], lean: -24,
-      airBack: [0.14, 0.72], riseBack: 1.5,
+      air: [0.1, 0.5], rise: 2.3,
+      chamber: [0.07, 0.14, 0.17, 0.21],
+      kick: [0.17, 0.205, 0.26, 0.36], lean: -30, spin: [0.11, 0.4],
+      airBack: [0.42, 0.82], riseBack: 1.7,
+      tuck: {
+        thigh_r: [-112, 0, -6], knee_r: [128, 0, 0], boot_r: [-10, 0, 0],
+        thigh_l: [-48, 0, 6], knee_l: [100, 0, 0], boot_l: [-36, 0, 0],
+        abdomen: [10, 0, 0], chest: [6, 0, 0],
+        shoulder_l: [-58, 0, 16], forearm_l: [-112, 0, 0], shoulder_r: [-34, 0, 18], forearm_r: [-118, 0, 0],
+      },
       pose: {
-        thigh_r: [-96, 0, 0], knee_r: [2, 0, 0], boot_r: [14, 0, 0],
-        thigh_l: [-58, 0, 8], knee_l: [118, 0, 0], boot_l: [-30, 0, 0],
-        abdomen: [-8, 0, 0], chest: [-4, 10, 0], helm: [10, -8, 0],
-        shoulder_l: [-42, 0, 12], forearm_l: [-78, 0, 0], shoulder_r: [38, 0, 14], forearm_r: [-30, 0, 0],
+        thigh_r: [-104, 0, -10], knee_r: [3, 0, 0], boot_r: [22, 0, 0],
+        thigh_l: [-66, 0, 10], knee_l: [132, 0, 0], boot_l: [-40, 0, 0],
+        abdomen: [-12, 14, 0], chest: [-8, 12, 0], helm: [14, -16, 0],
+        shoulder_l: [-64, 0, 22], forearm_l: [-104, 0, 0], shoulder_r: [44, 0, 30], forearm_r: [-38, 0, 0],
       },
     },
     joints: {
@@ -152,15 +163,16 @@ export const FORMS = {
     },
     move: { chest: [0, 0.45, 0], booster: [0.3, -0.12, -0.06] },
     scale: { helm: 0, spine: 1, neck1: 1, neck2: 1, drakehead: 1, tail1: 1, tail2: 1, tail3: 1 },
-    // the change itself waits for the kick: body and limbs fold at the top of the jump, the neck,
-    // head and boosters come out on the way down, and the tail runs out as he lands
+    // he changes in the middle of the kick (Karl: "transforming mid kick"): the body starts to
+    // fold while the leg is still out and he is still turning, the neck and head come out on the
+    // way down, and the tail whips out as he lands
     steps: [
-      [0.38, 0.66, ['body', 'pelvis', 'abdomen', 'chest', 'core', 'spine', 'thigh', 'knee', 'boot']],
-      [0.4, 0.68, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand']],
-      [0.5, 0.64, ['helm']],
-      [0.6, 0.8, ['neck1', 'neck2', 'booster']],
-      [0.66, 0.86, ['drakehead', 'tail1']],
-      [0.74, 0.96, ['tail2', 'tail3']],
+      [0.235, 0.48, ['body', 'pelvis', 'abdomen', 'chest', 'core', 'spine', 'thigh', 'knee', 'boot']],
+      [0.25, 0.48, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand']],
+      [0.26, 0.36, ['helm']],
+      [0.3, 0.5, ['neck1', 'neck2', 'booster']],
+      [0.36, 0.56, ['drakehead', 'tail1']],
+      [0.44, 0.7, ['tail2', 'tail3']],
     ],
     params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 1 },
   },
