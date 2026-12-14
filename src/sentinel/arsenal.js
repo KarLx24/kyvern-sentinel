@@ -318,7 +318,6 @@ export function addBoosters(rig, m, kit = 'boosters', pack = { scale: 0.6, gap: 
       const back = pack.gap / pack.scale + 0.3; // and how far in it reaches, well into his back so no gap shows
       const d = out + back;
       const zc = -(out - back) / 2;
-      const lean = side === 'l' ? 1 : -1; // the pair is mirrored, so details that lean outboard flip
       // steep chamfers leave only a narrow flat down the middle, so no wide face can mirror a lamp
       const hull = loft([
         { y: -0.6, w: 0.36, d: d * 0.8, c: 0.13, z: zc + d * 0.1 },
@@ -342,8 +341,29 @@ export function addBoosters(rig, m, kit = 'boosters', pack = { scale: 0.6, gap: 
       shroud.add(mesh(box(0.115, 0.012, 0.03, 0.004), m.trim, [0, out + 0.006, 0.445]), mesh(box(0.115, 0.012, 0.03, 0.004), m.trim, [0, out + 0.006, -0.325]));
       shroud.add(mesh(box(0.07, 0.012, 0.05, 0.004), m.mark, [0, out + 0.012, 0.34]));
       for (let i = 0; i < 5; i++) shroud.add(mesh(box(0.075, 0.012, 0.022, 0.002), boreMat, [0, out + 0.011, 0.16 - i * 0.055], [-24, 0, 0]));
-      shroud.add(mesh(box(0.012, 0.012, 0.5, 0.003), m.glow, [lean * 0.15, out - 0.07, 0.06], [0, 0, -lean * 45])); // a light seam down the outboard chamfer
       shroud.add(mesh(ring(0.2, 0.016, 'z'), m.trim, [0, 0, -0.6])); // the collar the nozzle comes out of
+      // depth: a second shell stepped out over the top half, then on each chamfer a raised panel with
+      // a light slit, bolt heads and a bank of louvres, so no face of the housing is a plain slab
+      const cap = loft([
+        { y: 0.2, w: 0.49, d: d * 0.6, c: 0.165, z: out - d * 0.3 + 0.012 },
+        { y: 0.5, w: 0.5, d: d * 0.6, c: 0.175, z: out - d * 0.3 + 0.014 },
+        { y: 0.76, w: 0.42, d: d * 0.5, c: 0.155, z: out - d * 0.25 - d * 0.1 },
+      ]);
+      cap.rotateX(Math.PI / 2);
+      shroud.add(mesh(cap, m.armor2));
+      for (const sg of [1, -1]) {
+        const face = new THREE.Group(); // lies on the chamfer: x across it, y out of it, z along the housing
+        face.position.set(sg * 0.158, out - 0.082, 0);
+        face.rotation.z = -sg * Math.PI / 4;
+        face.add(mesh(box(0.15, 0.016, 0.3, 0.006), hullMat, [0, 0.014, 0.36]));
+        face.add(mesh(box(0.016, 0.01, 0.2, 0.003), m.glow, [0, 0.024, 0.36]));
+        for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) face.add(mesh(disc(0.008, 0.01, 'y', 6), m.trim, [a * 0.055, 0.022, 0.36 + b * 0.125]));
+        face.add(mesh(box(0.16, 0.014, 0.36, 0.005), m.armor2, [0, 0.004, -0.09]));
+        for (let i = 0; i < 6; i++) face.add(mesh(box(0.11, 0.014, 0.022, 0.002), boreMat, [0, 0.012, 0.05 - i * 0.052], [-26, 0, 0]));
+        face.add(mesh(box(0.13, 0.012, 0.022, 0.003), m.trim, [0, 0.012, -0.3]));
+        face.add(mesh(disc(0.012, 0.46, 'z', 8), m.frame, [sg * 0.092, -0.004, -0.06])); // a feed pipe tucked under the panel's edge
+        shroud.add(face);
+      }
       bake(shroud);
       part.add('Armour housing', shroud, [0, 0.45, 0.1]);
     }
