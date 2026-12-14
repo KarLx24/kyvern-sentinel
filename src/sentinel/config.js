@@ -126,7 +126,23 @@ export const FORMS = {
     // `tilt` lays the whole body forward about the hips and `height` lowers the hips to the crouch.
     tilt: [84, 0, 0],
     height: -1.04,
-    duration: 5,
+    duration: 6.5,
+    // He does not bend over to change. He crouches, jumps, throws a flying kick, changes in the
+    // air and lands on all fours. Going back he springs up off all fours and unfolds before he lands.
+    //   air      [from, to] the part of the change he is off the ground for, and `rise` how high (m)
+    //   kick     [in, held from, held to, out] when the kick pose comes in and goes, and `pose` the
+    //            joint turns it adds (degrees) with `lean` how far the whole body leans back
+    //   airBack, riseBack   the same jump for the change back to the robot
+    leap: {
+      air: [0.09, 0.84], rise: 1.9, kick: [0.12, 0.2, 0.33, 0.42], lean: -24,
+      airBack: [0.14, 0.72], riseBack: 1.5,
+      pose: {
+        thigh_r: [-96, 0, 0], knee_r: [2, 0, 0], boot_r: [14, 0, 0],
+        thigh_l: [-58, 0, 8], knee_l: [118, 0, 0], boot_l: [-30, 0, 0],
+        abdomen: [-8, 0, 0], chest: [-4, 10, 0], helm: [10, -8, 0],
+        shoulder_l: [-42, 0, 12], forearm_l: [-78, 0, 0], shoulder_r: [38, 0, 14], forearm_r: [-30, 0, 0],
+      },
+    },
     joints: {
       abdomen: [-8, 0, 0], chest: [-9, 0, 0],
       ...pair('shoulder', [-50, 0, 4]), ...pair('forearm', [-30, 0, 0]),
@@ -136,13 +152,15 @@ export const FORMS = {
     },
     move: { chest: [0, 0.45, 0], booster: [0.3, -0.12, -0.06] },
     scale: { helm: 0, spine: 1, neck1: 1, neck2: 1, drakehead: 1, tail1: 1, tail2: 1, tail3: 1 },
+    // the change itself waits for the kick: body and limbs fold at the top of the jump, the neck,
+    // head and boosters come out on the way down, and the tail runs out as he lands
     steps: [
-      [0.0, 0.5, ['body', 'pelvis', 'abdomen', 'chest', 'core', 'spine', 'thigh', 'knee', 'boot']],
-      [0.08, 0.55, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand']],
-      [0.4, 0.6, ['helm']],
-      [0.5, 0.8, ['neck1', 'neck2', 'booster']],
-      [0.6, 0.9, ['drakehead', 'tail1']],
-      [0.7, 1.0, ['tail2', 'tail3']],
+      [0.38, 0.66, ['body', 'pelvis', 'abdomen', 'chest', 'core', 'spine', 'thigh', 'knee', 'boot']],
+      [0.4, 0.68, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand']],
+      [0.5, 0.64, ['helm']],
+      [0.6, 0.8, ['neck1', 'neck2', 'booster']],
+      [0.66, 0.86, ['drakehead', 'tail1']],
+      [0.74, 0.96, ['tail2', 'tail3']],
     ],
     params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 1 },
   },
@@ -223,8 +241,9 @@ export const STATES = {
     jet: { note: 'Ignition boosters lit: long dashes with a speed boost on every leg', speed: 1, route: 'dash', boost: 1, burst: 1 },
     pose: { helm: [-12, 0, 0], chest: [-5, 0, 0], shoulder_l: [8, 0, 26], shoulder_r: [8, 0, 26], forearm_l: [-46, 0, 0], forearm_r: [-46, 0, 0] },
   },
+  // Onslaught (Karl's name for it, 2026-12-14). Its id stays `fullthrottle`, the name it was built under.
   fullthrottle: {
-    label: 'Full Throttle', note: 'Every launcher open: rockets, guns and flares firing', pulse: 9, level: 2.2, look: 0.15, sway: 1.2, spin: 9, flare: 1, beat: 0.25, fire: 1, drop: -0.1,
+    label: 'Onslaught', note: 'Every launcher open: rockets, guns and flares firing', pulse: 9, level: 2.2, look: 0.15, sway: 1.2, spin: 9, flare: 1, beat: 0.25, fire: 1, drop: -0.1,
     jet: { note: 'All engines lit, racks and gun pods out, firing everywhere', speed: 1, route: 'strafe', boost: 1, burst: 1, roll: 1 },
     pose: {
       helm: [-5, 0, 0], chest: [-4, 0, 0], abdomen: [3, 0, 0],
@@ -239,34 +258,41 @@ export const STATES = {
   },
 };
 // names Kyvern's own UI used before
-export const STATE_ALIAS = { idle: 'guard', listening: 'scan', thinking: 'scan', speaking: 'overdrive' };
+export const STATE_ALIAS = { onslaught: 'fullthrottle', idle: 'guard', listening: 'scan', thinking: 'scan', speaking: 'overdrive' };
 
 // The tour: he comes apart one part at a time, from the outside in, and each part gets a card.
 // `part` is a part id without its side (both sides leave together). `job` says what the part does;
 // the card also shows the part's own note and its pieces, which come from the model itself.
 // `view` is [azimuth, elevation]: the camera turns to it, and never zooms in. Parts the model
 // in use does not have are skipped, and any part not listed here is still taken off, first.
+// The tour also runs on the Drake. `ids` lets one step take several parts (the tail's three joints);
+// `drakeJob` is what the card says about a part when he is the Drake, and `drakeView` where the
+// camera goes for it then. Parts he is not wearing in the form he is in are skipped.
 export const TOUR = [
+  { part: 'tail', ids: ['tail1', 'tail2', 'tail3'], label: 'Tail', view: [2.2, 0.2], drakeView: [2.2, 0.2], job: 'Three joints and a bronze blade. It runs out from the back of his hips and balances the weight of his neck and head.' },
   { part: 'blades', label: 'Wing blades', view: [2.6, 0.18], job: 'The feathers of his wings. They fan out to fly and stack flat behind his back to stow.' },
   { part: 'wingdrive', label: 'Wing drives', view: [2.6, 0.18], job: 'The powered arms that swing the wings up and hold them against the air.' },
-  { part: 'booster', label: 'Ignition boosters', view: [2.6, 0.18], job: 'His main engines. They ride on his back, light up in Overdrive and Full Throttle, and fly out to the wing roots when he becomes the jet.' },
+  { part: 'booster', label: 'Ignition boosters', view: [2.6, 0.18], job: 'His main engines. They ride on his back, light up in Overdrive and Onslaught, and fly out to the wing roots when he becomes the jet.', drakeJob: 'His main engines. As the Drake they open out of their armour housings and sit on his shoulders, where wings would be.', drakeView: [2.2, 0.3] },
   { part: 'pauldron', label: 'Pauldrons', view: [0.75, 0.2], job: 'Shoulder armour. It takes hits meant for the joint underneath and lifts clear when he raises his arms.' },
-  { part: 'hand', label: 'Hands', view: [0.9, 0.08], job: 'What he grips and strikes with. The wrist turns and each finger closes on its own.' },
-  { part: 'forearm', label: 'Forearms', view: [0.9, 0.08], job: 'The heaviest part of the arm. It bends at the elbow and its gauntlet is his guard in Combat.' },
-  { part: 'upperarm', label: 'Upper arms', view: [0.9, 0.08], job: 'They carry the forearm and pass the swing of the shoulder down the arm.' },
+  { part: 'hand', label: 'Hands', view: [0.9, 0.08], job: 'What he grips and strikes with. The wrist turns and each finger closes on its own.', drakeJob: 'His front paws. The fists close and take his weight.' },
+  { part: 'forearm', label: 'Forearms', view: [0.9, 0.08], job: 'The heaviest part of the arm. It bends at the elbow and its gauntlet is his guard in Combat.', drakeJob: 'The lower half of each front leg.' },
+  { part: 'upperarm', label: 'Upper arms', view: [0.9, 0.08], job: 'They carry the forearm and pass the swing of the shoulder down the arm.', drakeJob: 'The upper half of each front leg. As the Drake his arms carry the front of his body.' },
   { part: 'shoulder', label: 'Shoulders', view: [0.75, 0.2], job: 'The joints the arms hang from. They let each arm swing forward, back and out to the side.' },
+  { part: 'drakehead', label: 'Drake head', view: [0.7, 0.18], drakeView: [0.7, 0.18], job: 'His beast head: the Warden brow and visor band on a long skull, swept bronze horns, and a jaw that opens when the boosters burn.' },
+  { part: 'neck', ids: ['neck1', 'neck2'], label: 'Neck', view: [0.7, 0.18], drakeView: [0.7, 0.18], job: 'Two joints that lift out of his collar when the helm folds away. They carry the head and let it look round.' },
   { part: 'helm', label: 'Helm', view: [0.45, 0.16], job: 'His head. It holds the eyes and sensors, and turns to follow what he is watching.' },
   { part: 'core', label: 'Core', view: [0.2, 0.08], surge: true, job: 'The reactor that powers everything. Every seam light on his body is fed from here.' },
   { part: 'prow', label: 'Prow', view: [0.2, 0.08], job: 'The nose of the jet, folded inside his chest until he transforms.' },
   { part: 'backunit', label: 'Back unit', view: [2.6, 0.18], job: 'The pack on his back. It vents heat from the core and carries his flight hardware.' },
-  { part: 'chest', label: 'Chest', view: [-0.6, 0.12], job: 'The strongest part of his frame. It houses the core, and the head, both arms and the boosters all mount to it.' },
+  { part: 'chest', label: 'Chest', view: [-0.6, 0.12], job: 'The strongest part of his frame. It houses the core, and the head, both arms and the boosters all mount to it.', drakeJob: 'The front of his body. The neck rises from its collar and the boosters ride on its back.' },
+  { part: 'spine', label: 'Spine section', view: [-0.6, 0.12], job: 'Extra waist plates that slide out between his chest and abdomen, so his body can stretch long.' },
   { part: 'abdomen', label: 'Abdomen', view: [-0.6, 0.12], job: 'His waist. It lets him lean and twist, and carries power and coolant between chest and hips.' },
-  { part: 'boot', label: 'Boots', view: [0.7, -0.04], job: 'His feet. They spread his weight on the ground and the ankles keep him level.' },
+  { part: 'boot', label: 'Boots', view: [0.7, -0.04], job: 'His feet. They spread his weight on the ground and the ankles keep him level.', drakeJob: 'His hind feet, flat on the ground under the haunches.' },
   { part: 'shin', label: 'Shins', view: [0.55, -0.02], job: 'The lower leg. It takes the shock of every step.' },
-  { part: 'knee', label: 'Knees and shins', view: [0.55, -0.02], job: 'The lower leg. The knee bends one way only and the shin takes the shock of every step.' },
+  { part: 'knee', label: 'Knees and shins', view: [0.55, -0.02], job: 'The lower leg. The knee bends one way only and the shin takes the shock of every step.', drakeJob: 'The lower hind leg, folded back under him ready to spring.' },
   { part: 'nacelle', label: 'Engine pods', view: [0.55, -0.02], job: 'The jet engine pods, folded away at the hips until he transforms.' },
-  { part: 'thigh', label: 'Thighs', view: [0.55, -0.02], job: 'The strongest limbs he has. They swing from the hips and carry his whole weight.' },
-  { part: 'pelvis', label: 'Pelvis', view: [0.5, 0.1], job: 'The last part standing. Both legs and the waist join here, so every step he takes passes through it.' },
+  { part: 'thigh', label: 'Thighs', view: [0.55, -0.02], job: 'The strongest limbs he has. They swing from the hips and carry his whole weight.', drakeJob: 'The haunches. The thighs swing right forward under his body, so he sits low and can leap.' },
+  { part: 'pelvis', label: 'Pelvis', view: [0.5, 0.1], job: 'The last part standing. Both legs and the waist join here, so every step he takes passes through it.', drakeJob: 'The last part standing. The haunches and the tail join here.' },
 ];
 export const TOUR_SECONDS = 6.5; // how long each step holds when the tour plays on its own
 

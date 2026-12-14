@@ -7,6 +7,7 @@
 //
 // Nothing in here knows what a Sentinel is. A model file calls rig.section() and rig.part().
 import * as THREE from 'three';
+import { setClosed } from './compact.js';
 
 const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 const v3 = (a) => (a && a.isVector3 ? a.clone() : new THREE.Vector3(...(a || [0, 0, 0])));
@@ -182,6 +183,7 @@ export class Rig {
       p.shift.position.copy(p.explode).multiplyScalar(k);
       const sub = Math.max(p.sub, pulseSub, p.formBurst * 0.9) * this.spread;
       for (const s of p.subs) s.object.position.copy(s.home).addScaledVector(s.dir, sub);
+      setClosed(p, sub < 1e-4); // pieces home: draw the part's welded copy instead (see compact.js)
       // running total of downward travel along the chain
       const parent = p.parent ? this.parts.get(p.parent) : null;
       p._down = (parent ? parent._down : 0) + p.explode.y * p.sep * this.spread;

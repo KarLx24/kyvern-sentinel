@@ -4,7 +4,7 @@
 //                      'boosters' kit they also ride on the robot's back in place of his wings.
 //                      They light in steps: the nozzle petals open, the igniter ring sparks, then
 //                      the flame catches with a bang and settles into a long burn with shock diamonds.
-//   Full Throttle      everything he carries comes out: rocket racks rise, gun pods drop, heat fins
+//   Onslaught          everything he carries comes out: rocket racks rise, gun pods drop, heat fins
 //                      slide out of the boosters, and rockets, tracers and flares go everywhere.
 //
 // Everything here is drawn in code and painted with the robot's own materials, so colour lines

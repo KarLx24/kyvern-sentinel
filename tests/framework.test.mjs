@@ -6,7 +6,8 @@ import { Forms } from '../src/framework/forms.js';
 import { Tour } from '../src/framework/tour.js';
 import { buildSentinel, SECTIONS } from '../src/sentinel/model.js';
 import { addDrake } from '../src/sentinel/drake.js';
-import { ROLES, LINES, FORMS, STATES, TOUR, ROUTES, KITS, formsForKit } from '../src/sentinel/config.js';
+import { compactRig } from '../src/framework/compact.js';
+import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, ROUTES, KITS, formsForKit } from '../src/sentinel/config.js';
 
 const mats = Object.fromEntries(Object.keys(ROLES).map((r) => [r, new THREE.MeshStandardMaterial()]));
 const build = () => {
@@ -127,6 +128,33 @@ test('the Drake brings out his neck, head and tail, and folds them away again', 
   assert.equal(forms.params.beast, 0);
 });
 
+test('closed parts are drawn as welded copies, and their real pieces come back when opened', () => {
+  const { rig } = buildWithDrake();
+  const count = () => {
+    let n = 0;
+    rig.root.traverseVisible((o) => o.isMesh && n++);
+    return n;
+  };
+  rig.update(1 / 60);
+  const before = count();
+  const saved = compactRig(rig, { skip: /^(blades|core)(_|$)/ });
+  rig.update(1 / 60);
+  assert.ok(saved > 100, `welding saves draw calls (${saved})`);
+  assert.equal(count(), before - saved);
+  // opening a part's pieces shows the real pieces again, and only for that part
+  const chest = rig.get('chest');
+  assert.ok(chest.isClosed);
+  rig.openPart('chest');
+  settle(rig);
+  assert.equal(chest.isClosed, false);
+  assert.ok(chest.closedSources.every((o) => o.visible) && chest.closedMeshes.every((m) => !m.visible));
+  assert.ok(rig.get('pelvis').isClosed);
+  rig.closeAll();
+  settle(rig);
+  assert.ok(chest.isClosed && chest.closedSources.every((o) => !o.visible));
+  assert.equal(count(), before - saved);
+});
+
 test('wings fold away and spread again', () => {
   const { rig, model } = build();
   const forms = new Forms(rig, FORMS, 'sentinel');
@@ -212,8 +240,10 @@ test('a form can put a part anywhere: its middle lands where the form says, mirr
   assert.ok(rig.get('forearm_l').formOffset.length() < 1e-6);
 });
 
-test('every state flies a real route in jet form, and Full Throttle exists', () => {
+test('every state flies a real route in jet form, and Onslaught exists', () => {
   assert.ok(STATES.fullthrottle && STATES.fullthrottle.fire === 1 && STATES.fullthrottle.jet.boost === 1);
+  assert.equal(STATES.fullthrottle.label, 'Onslaught');
+  assert.equal(STATE_ALIAS.onslaught, 'fullthrottle');
   assert.ok(STATES.overdrive.jet.burst, 'overdrive gets a speed boost on each leg');
   for (const [id, st] of Object.entries(STATES)) {
     const route = ROUTES[st.jet.route];
