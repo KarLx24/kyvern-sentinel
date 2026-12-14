@@ -1284,6 +1284,16 @@ bpy.context.view_layer.update()
 _low = min((ob.matrix_world @ Vector(c)).z for ob in ROOT.objects if ob.type == 'MESH' for c in ob.bound_box)
 pelvis.location.z -= _low
 
+# the Drake form's own parts (spine section, neck, head, tail), folded away as stowed joints;
+# they are left out of the robot's renders (see tools/drake_build.py)
+if '--nodrake' not in ARGV:
+    exec(compile(open(os.path.join(HERE, 'drake_build.py')).read(), 'drake_build.py', 'exec'))
+    DRAKE_POSE = build_drake()
+    for _o in bpy.data.objects:
+        if _o.name.startswith('drake_'):
+            for _c in _o.children_recursive:
+                _c.hide_render = '--drake' not in ARGV
+
 # ------------------------------------------------------------------------------------------
 # stage: floor, haze, lights, camera
 # ------------------------------------------------------------------------------------------

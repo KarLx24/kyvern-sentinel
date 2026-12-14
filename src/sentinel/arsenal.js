@@ -446,6 +446,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
 
   // short swept wings that carry the boosters on the jet when the feathered wings are gone
   const stubs = [];
+  const tips = []; // a point at each wing tip, where the vapour trails come off
   if (kit !== 'wings') {
     for (const side of [1, -1]) {
       const g = new THREE.Group();
@@ -501,6 +502,10 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
       shadow(g);
       jetRoot.add(g);
       stubs.push(g);
+      const tip = new THREE.Object3D();
+      tip.position.set(1.44, 0, -1.12);
+      g.add(tip);
+      tips.push(tip);
     }
   }
 
@@ -717,6 +722,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
       return state.power;
     },
     pods,
+    tips,
     smoke,
     glow,
     // the booster flames' colours: a preset from FLAMES, or nothing to follow the paint line
@@ -737,7 +743,8 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
       }
       emit('boost');
     },
-    // ctx: { flying, fly (0..1), boost (0..1), fire (0..1), overdrive (0..1), heading, speed, open }
+    // ctx: { flying, fly (0..1), boost (0..1), fire (0..1), overdrive (0..1), heading, speed, open,
+    //        mouth, aim: as the Drake, where his jaw is and which way it points (his guns fire from it) }
     update(dt, time, ctx) {
       const lineC = paint.mats.glow.emissive; // the paint line's light: the keel and stub wings keep it
       if (flamePreset) {
@@ -927,6 +934,9 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
             if (air) {
               const g = guns[side > 0 ? 0 : 1];
               g.userData.flash.getWorldPosition(v);
+            } else if (ctx.mouth) {
+              // as the Drake the bolts come out of his jaw, along the way his head is pointing
+              v.copy(ctx.mouth).addScaledVector(left, side * 0.05);
             } else {
               const hand = rig.get(side > 0 ? 'hand_l' : 'hand_r');
               hand.body.getWorldPosition(v).addScaledVector(fwd, 0.25);
@@ -936,7 +946,7 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
             nextTracer = (nextTracer + 1) % TRACERS;
             t.life = 0.5;
             t.pos.copy(v);
-            t.vel.copy(fwd).multiplyScalar(70 + ctx.speed).add(u.set(rnd(-2.4, 2.4), rnd(-1.6, 1.6) - (air ? 5 : 0), rnd(-2.4, 2.4)));
+            t.vel.copy(!air && ctx.mouth ? ctx.aim : fwd).multiplyScalar(70 + ctx.speed).add(u.set(rnd(-2.4, 2.4), rnd(-1.6, 1.6) - (air ? 5 : 0), rnd(-2.4, 2.4)));
           }
         }
         // flares: thrown out to both sides and behind, burning as they fall

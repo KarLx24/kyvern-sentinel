@@ -31,6 +31,7 @@ export class Walker {
     this.boost = 0; // 0..1, how hard the turbo boosters are firing
     this.kick = 0; // a speed boost in the air: set to 1 by the page, fades by itself
     this.pilot = false; // true once the user flies him: he stops flying his own circuit
+    this.quad = false; // set by the page: he walks on all fours (the Drake)
     this.onStart = null;
     window.addEventListener('keydown', (e) => {
       if (!KEYS[e.code] || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -99,7 +100,25 @@ export class Walker {
     const g = this.gait;
     const s = Math.sin(this.phase);
     const c = Math.cos(this.phase);
-    if (g > 0.001) {
+    if (g > 0.001 && this.quad) {
+      // on all fours (the Drake): a trot, each front leg moving with the hind leg on the other side.
+      // A leg swings forward while it is lifted; a front leg lifts by folding at the elbow and wrist.
+      // His back sways side to side with the stride and his head bobs.
+      for (const [side, k] of [['l', 1], ['r', -1]]) {
+        const hip = -0.42 * s * k * g;
+        const bend = 0.9 * Math.max(0, c * k) * g;
+        f.nudge(`thigh_${side}`, hip - bend * 0.35, 0, 0);
+        f.nudge(`knee_${side}`, bend, 0, 0);
+        f.nudge(`boot_${side}`, -hip * 0.5 - bend * 0.55, 0, 0);
+        const swing = 0.4 * s * k * g; // in step with the hind leg on the other side
+        const lift = 0.95 * Math.max(0, -c * k) * g;
+        f.nudge(`shoulder_${side}`, swing - lift * 0.3, 0, 0);
+        f.nudge(`forearm_${side}`, -lift, 0, 0);
+        f.nudge(`hand_${side}`, lift * 0.8, 0, 0);
+      }
+      f.nudge('abdomen', 0, 0, 0.06 * s * g);
+      f.nudge('chest', 0.02 * Math.abs(c) * g, 0, -0.08 * s * g);
+    } else if (g > 0.001) {
       for (const [side, k] of [['l', 1], ['r', -1]]) {
         const hip = -0.48 * s * k * g;
         const bend = 0.95 * Math.max(0, c * k) * g;
@@ -124,7 +143,7 @@ export class Walker {
 
 // Idle life and the states. `state` is one entry of the model's STATES: numbers that set how
 // he looks and lights up, plus an optional `pose` of extra joint rotation in degrees.
-const NUM = { pulse: 1, level: 1, look: 1, sway: 1, lean: 0, spin: 1, tiltHead: 0, talk: 0, scan: 0, flare: 0, beat: 0, drop: 0, fire: 0 };
+const NUM = { pulse: 1, level: 1, look: 1, sway: 1, lean: 0, spin: 1, tiltHead: 0, talk: 0, scan: 0, flare: 0, beat: 0, drop: 0, fire: 0, low: 0, lash: 0, snarl: 0, breath: 0, curl: 0, prowl: 0 };
 const RAD = Math.PI / 180;
 
 export class Behaviour {
@@ -145,7 +164,9 @@ export class Behaviour {
     });
   }
 
-  update(dt, state, calm = 1) {
+  // `beast`: he is on all fours (the Drake), so his body lies along the ground and turning to look
+  // is a turn about his chest's own forward axis (z), not its up axis
+  update(dt, state, calm = 1, beast = false) {
     this.t += dt;
     const t = this.t;
     const cur = this.cur;
@@ -172,8 +193,10 @@ export class Behaviour {
     this.sweep = Math.sin(t * 0.9) * cur.scan * calm;
     this.voice = cur.talk * (0.5 + 0.5 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1) + 0.25 * Math.sin(t * 17));
     f.nudge('helm', this.look.y * 0.22 * w + this.voice * 0.03 + cur.scan * calm * 0.06, this.look.x * 0.5 * w + this.sweep * 0.95, (cur.tiltHead * Math.PI) / 180);
-    f.nudge('chest', Math.sin(t * 1.25) * 0.012 * cur.sway, this.look.x * 0.08 * w + this.sweep * 0.16, 0);
-    f.nudge('abdomen', (cur.lean * Math.PI) / 180 + Math.sin(t * 1.25 + 0.6) * 0.008 * cur.sway, this.look.x * 0.05 * w + this.sweep * 0.08, 0);
+    const yc = this.look.x * 0.08 * w + this.sweep * 0.16;
+    const ya = this.look.x * 0.05 * w + this.sweep * 0.08;
+    f.nudge('chest', Math.sin(t * 1.25) * 0.012 * cur.sway, beast ? 0 : yc, beast ? -yc * 0.4 : 0);
+    f.nudge('abdomen', (cur.lean * Math.PI) / 180 + Math.sin(t * 1.25 + 0.6) * 0.008 * cur.sway, beast ? 0 : ya, beast ? -ya * 0.4 : 0);
     for (const side of ['l', 'r']) {
       f.nudge(`shoulder_${side}`, 0, 0, Math.sin(t * 1.25 + 0.4) * 0.014 * cur.sway);
       f.nudge(`wingdrive_${side}`, 0, 0, Math.sin(t * 0.8) * 0.012 * cur.sway);
