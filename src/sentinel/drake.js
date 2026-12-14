@@ -104,6 +104,7 @@ export function addDrake(rig, m) {
     ...both(sc([[0.3, 0.0], [0.86, -0.01], [0.84, -0.05], [0.3, -0.05]]), 0.012, m.glow, 0.182 * S, 0.002),
     ...[0, 1, 2, 3].flatMap((i) => both(sc([[0.42 + i * 0.12, 0.0], [0.47 + i * 0.12, 0.07], [0.52 + i * 0.12, 0.0]]), 0.022, m.trim, 0.14 * S, 0.004)),
   ], hinge);
+  jaw.userData.live = true; // it opens and shuts, so it is never welded into the head (see compact.js)
   head.add('Jaw', jaw, [0, -0.35, 0.2]);
 
   // ---- tail: three joints from the back of his hips, built hanging down, with a bladed tip ----

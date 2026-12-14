@@ -15,6 +15,7 @@ import { buildEffects } from './sentinel/effects.js';
 import { buildCore } from './sentinel/core.js';
 import { buildArsenal, addBoosters, BOOSTER_SECTION } from './sentinel/arsenal.js';
 import { addDrake, animateDrake } from './sentinel/drake.js';
+import { compactRig } from './framework/compact.js';
 import { buildAudio } from './sentinel/audio.js';
 import { ROLES, LINES, FORMS, STATES, STATE_ALIAS, TOUR, TOUR_SECONDS, SPEC, ROUTES, KITS, PACKS, FLAMES, formsForKit } from './sentinel/config.js';
 
@@ -59,6 +60,10 @@ const reactor = buildCore({ rig, paint });
 const flameOf = (id) => FLAMES.find((f) => f.id === id) || FLAMES[0];
 const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit, flame: flameOf(query.get('flame')) }); // ?flame=plasma | afterburner | inferno ...
 if (gltf) useBakedShading(paint.mats, stage.scene);
+// Weld each part's still meshes into one mesh per material while the part is closed: about a
+// sixth of the draw calls. Left out: the boosters, wing blades and core (they move their own
+// pieces), and the reactor and its rings. ?compact=0 turns it off.
+if (query.get('compact') !== '0') compactRig(rig, { skip: /^(booster|blades|core)(_|$)/, keep: /^(Orbit ring|Reactor)/ });
 
 const app = {
   state: pick('state', STATES, STATE_ALIAS[query.get('state')] || 'guard'),
@@ -76,6 +81,7 @@ let wingVel = 0; // how fast the wings are moving, so they ease in and out and c
 let homing = false; // true while he flies himself back to the pad
 let cine = null; // the camera move while he transforms
 let wasBursting = false; // was a full transformation playing last frame
+let leapWas = 0; // where he was in the Drake's jump last frame (0 before take-off, 1 after landing)
 let camFree = false; // the user took the camera in the vehicle form: no chase view or camera move until the next form change
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
 // flying on his own: which route he is on, which point he is heading for, and his speed boosts
@@ -200,7 +206,10 @@ const api = {
   tour(id) {
     if (id === 'stop') tourStop();
     else if (id === 'next' || id === 'prev' || id === 'toggle') tour[id]();
-    else if (id) tour.play(id);
+    else if (id) {
+      if (!tour.active) tour.steps = tourSteps();
+      tour.play(id);
+    }
     else tourStart();
   },
   // true spreads the wings, false folds them away behind his back
@@ -286,26 +295,30 @@ function showPart(id) {
 }
 
 // ---- tour: he comes apart one part at a time, and each part gets its card ---------------------
-const twins = (list) => list.filter((p) => !p.stowed && (winged || !/^(wingdrive|blades)_/.test(p.id)));
+// The tour takes apart whatever he is wearing in the form he is in: as the Drake that means his
+// neck, head and tail too, and not the helm, which is folded away.
+const worn = (p) => forms.cache[forms.current].scale[p.id] > 0.01 && (winged || !/^(wingdrive|blades)_/.test(p.id));
 const kindOf = (p) => p.id.replace(/_[lr]$/, '');
 function tourSteps() {
-  const all = twins([...rig.parts.values()]);
-  const listed = new Set(TOUR.map((t) => t.part));
+  const beast = forms.current === 'drake';
+  const all = [...rig.parts.values()].filter(worn);
+  const kinds = (t) => t.ids || [t.part];
+  const listed = new Set(TOUR.flatMap(kinds));
   // a part the list does not know still comes off, first, described by its own note
   const extra = [...new Set(all.map(kindOf))].filter((k) => !listed.has(k)).map((part) => ({ part }));
   const steps = [];
   for (const t of [...extra, ...TOUR]) {
-    const parts = all.filter((p) => kindOf(p) === t.part);
+    const parts = all.filter((p) => kinds(t).includes(kindOf(p)));
     if (!parts.length) continue;
     const s = rig.sections.get(parts[0].section);
     steps.push({
       id: t.part,
       label: t.label || parts[0].label.replace(/ [LR]$/, ''),
-      job: t.job || '',
+      job: (beast && t.drakeJob) || t.job || '',
       note: parts[0].note,
       pieces: parts[0].subs.map((x) => x.name),
       parts,
-      view: t.view || (s && s.view),
+      view: beast ? t.drakeView || [0.95, 0.16] : t.view || (s && s.view), // the Drake is long: he is shown from his front quarter unless a step says otherwise
       surge: t.surge,
       seconds: TOUR_SECONDS,
     });
@@ -354,7 +367,7 @@ const tour = new Tour(tourSteps(), {
   progress: (k) => hud.setProgress(k),
 });
 function tourStart() {
-  if (forms.current === 'vehicle' || forms.current === 'drake') api.setForm('sentinel'); // the tour takes the robot apart, so he stands up first
+  if (forms.current === 'vehicle') api.setForm('sentinel'); // never taken apart in the air: he lands and stands up first
   openThing('overview');
   tourWait = true;
   hud.setChapter('wait');
@@ -571,6 +584,30 @@ const bankE = new THREE.Euler();
 const glowBase = { glow: ROLES.glow.glow, core: ROLES.core.glow };
 let time = 0;
 const manual = query.get('manual') === '1'; // frames are advanced by sentinel.step(), for captures
+// The Drake's change is a jump, not a bend: where he is in it this frame, or null when he is not
+// changing to or from the Drake. `y` is his extra height, `crouch` the wind-up before he springs,
+// `kick` how far the flying kick is thrown (0..1) and `u` how far through the air he is (0..1).
+const RAD = Math.PI / 180;
+const ramp = (x, a, b) => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+function leapNow() {
+  const L = FORMS.drake && FORMS.drake.leap;
+  if (!L || !forms.busy) return null;
+  const out = forms.current === 'drake' && forms.from !== 'vehicle';
+  const back = forms.from === 'drake' && forms.current !== 'vehicle';
+  if (!out && !back) return null;
+  const t = forms.t;
+  const [a, b] = out ? L.air : L.airBack;
+  const u = (t - a) / (b - a);
+  const air = u > 0 && u < 1 ? 4 * u * (1 - u) : 0;
+  const crouch = out ? ramp(t, 0, a * 0.7) * (1 - ramp(t, a * 0.7, a + 0.03)) : 0;
+  const land = ramp(t, b - 0.004, b + 0.025) * (1 - ramp(t, b + 0.025, b + 0.13));
+  const kick = out ? ramp(t, L.kick[0], L.kick[1]) * (1 - ramp(t, L.kick[2], L.kick[3])) : 0;
+  return { y: air * (out ? L.rise : L.riseBack) - 0.32 * crouch - 0.12 * land, crouch, kick, u };
+}
+
 const audio = buildAudio({ app, forms, walker, behaviour, paint, effects, hud, query, manual });
 api.sound = audio;
 function frame() {
@@ -671,9 +708,29 @@ function tick(real) {
   const beast = forms.params.beast || 0;
   behaviour.update(dt, st, flying ? 0.3 : beast > 0.02 ? 0.6 : 1);
   animateDrake(drake, forms, { k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway });
+  const leap = leapNow();
+  if (leap) {
+    // the wind-up: both knees bend before he springs
+    for (const side of ['l', 'r']) {
+      forms.nudge(`thigh_${side}`, -0.62 * leap.crouch, 0, 0);
+      forms.nudge(`knee_${side}`, 1.25 * leap.crouch, 0, 0);
+      forms.nudge(`boot_${side}`, -0.63 * leap.crouch, 0, 0);
+      forms.nudge(`shoulder_${side}`, 0.5 * leap.crouch, 0, 0);
+    }
+    if (leap.kick > 0.001) for (const [id, v] of Object.entries(FORMS.drake.leap.pose)) forms.nudge(id, v[0] * RAD * leap.kick, v[1] * RAD * leap.kick, v[2] * RAD * leap.kick);
+    // a shockwave and a thump as he leaves the ground and as he lands
+    if (leapWas <= 0 && leap.u > 0) effects.boom(lockAt.set(rig.root.position.x, 0.1, rig.root.position.z), 0.7);
+    if (leapWas < 1 && leap.u >= 1) {
+      effects.boom(lockAt.set(rig.root.position.x, 0.1, rig.root.position.z), 1.2);
+      audio.play('footstep', { gain: 1, rate: 0.7 });
+      behaviour.surge = 1;
+    }
+    leapWas = leap.u;
+  } else leapWas = 0;
   forms.update(dt);
   if (tourWait && !forms.busy && !homing) {
     tourWait = false;
+    tour.steps = tourSteps(); // for the form he is in now
     tour.playAll();
   }
   tour.update(dt);
@@ -697,6 +754,7 @@ function tick(real) {
     if (!camFree) stage.setZoom(1);
     cine = null;
   }
+  if (leap && leap.kick > 0.001) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(FORMS.drake.leap.lean * RAD * leap.kick, 0, 0))); // leaning back into the kick
   if (walker.bank.pitch || walker.bank.roll || barrel) rig.tilt.quaternion.premultiply(bankQ.setFromEuler(bankE.set(walker.bank.pitch, 0, walker.bank.roll + barrel)));
   rig.update(dt);
 
@@ -732,8 +790,8 @@ function tick(real) {
   arsenal.update(dt, time, { flying, fly: p.fly, boost: walker.boost, fire: behaviour.cur.fire, overdrive: behaviour.cur.beat, heading: walker.heading, speed: walker.speed, open: rig.isOpen() });
 
   const hover = flying ? Math.sin(time * 1.6) * 0.06 : 0;
-  rig.tilt.position.y = (model.hip || 1.98) + forms.height + walker.alt + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * calmW + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
-  focus.set(rig.root.position.x, 1.95 + (forms.height + walker.alt) * 0.85 + rig.lift * 0.7, rig.root.position.z);
+  rig.tilt.position.y = (model.hip || 1.98) + forms.height + (leap ? leap.y : 0) + walker.alt + rig.lift + (walker.bob || 0) + hover - behaviour.cur.drop * calmW + behaviour.cur.beat * calmW * (0.1 + 0.05 * Math.sin(time * 4.6 + 1.2));
+  focus.set(rig.root.position.x, 1.95 + (forms.height + walker.alt + (leap ? leap.y * 0.7 : 0)) * 0.85 + rig.lift * 0.7, rig.root.position.z);
   model.reactor.getWorldPosition(corePos);
   coreLight.position.copy(corePos).addScaledVector(tmp.set(0, 0, 1).applyQuaternion(rig.root.quaternion), 0.45);
   coreLight.color.copy(paint.mats.core.emissive);
