@@ -60,8 +60,8 @@ const reactor = buildCore({ rig, paint });
 const flameOf = (id) => FLAMES.find((f) => f.id === id) || FLAMES[0];
 const arsenal = buildArsenal({ rig, stage, paint, forms, effects, kit, flame: flameOf(query.get('flame')) }); // ?flame=plasma | afterburner | inferno ...
 // vapour trails off the jet's wing tips and booster nozzles
-for (const tip of arsenal.tips || []) effects.addTrail(tip, 0.05, 0.8);
-for (const p of arsenal.pods) effects.addTrail(p.flame, 0.09, 0.55);
+for (const tip of arsenal.tips || []) effects.addTrail(tip, 0.022, 1);
+for (const p of arsenal.pods) effects.addTrail(p.flame, 0.045, 0.6);
 // the Drake's own moves: rearing to roar, bites, plasma breath, the eye beam, dust as he walks
 const actor = new DrakeActor({ rig, forms, effects, arsenal, stage, paint });
 if (gltf) useBakedShading(paint.mats, stage.scene);

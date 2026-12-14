@@ -351,10 +351,10 @@ export function buildEffects({ rig, stage, paint, forms, behaviour, kit }) {
         tView.subVectors(stage.camera.position, p);
         tSide.crossVectors(tSeg, tView).normalize();
         const k = Math.min(1, t.age[i] / 1.8);
-        const w = t.width * (0.4 + 2.6 * k); // the mist spreads as it hangs in the air
+        const w = t.width * (0.5 + 1.6 * k); // the mist spreads as it hangs in the air
         tSide.multiplyScalar(w);
         pos.set([p.x - tSide.x, p.y - tSide.y, p.z - tSide.z, p.x + tSide.x, p.y + tSide.y, p.z + tSide.z], i * 6);
-        const a = i >= t.n ? 0 : Math.pow(1 - k, 1.6) * Math.min(1, i / 3) * power * t.bright * 0.45;
+        const a = i >= t.n ? 0 : Math.pow(1 - k, 2.2) * Math.min(1, i / 3) * power * t.bright * 0.26;
         col.set([mist.r * a, mist.g * a, mist.b * a, mist.r * a, mist.g * a, mist.b * a], i * 6);
       }
       t.mesh.geometry.attributes.position.needsUpdate = true;
