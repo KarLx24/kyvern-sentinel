@@ -88,10 +88,11 @@ function speedBurst() {
 const hud = new Hud(
   document.getElementById('hud'),
   {
-    name: 'Kyvern Sentinel',
-    code: 'SENTINEL · SN-01',
-    banner: 'S E N T I N E L · S N - 0 1',
-    credit: 'Kyvern Sentinel SN-01 · design and direction by Karl Salvador · built with Claude · <a href="./portrait/">portrait render</a>',
+    name: 'Kyv',
+    mark: './kyv.svg',
+    code: 'KYVERN SENTINEL · SN-01',
+    banner: 'K Y V · S N - 0 1',
+    credit: 'Kyv · Kyvern Sentinel SN-01 · design and direction by Karl Salvador · built with Claude · <a href="./portrait/">portrait render</a>',
     sections,
     forms: FORMS,
     lines: LINES,

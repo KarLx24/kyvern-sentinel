@@ -1,6 +1,6 @@
-# Kyvern Sentinel
+# Kyv · Kyvern Sentinel
 
-A working 3D model of the Sentinel (SN-01), the winged robot form of Kyvern, Karl Salvador's local AI companion.
+A working 3D model of Kyv, the Sentinel (SN-01), the winged robot form of Kyvern, Karl Salvador's local AI companion.
 
 Live: https://kyvern.sentinel.arklonlabs.com
 

@@ -22,7 +22,7 @@ export class Hud {
       </header>
       <div class="head">
         <div class="eyebrow">${cfg.code}</div>
-        <h1>${cfg.name}</h1>
+        <h1>${cfg.mark ? `<img class="mark" src="${cfg.mark}" alt="">` : ''}${cfg.name}</h1>
         <div class="plate"></div>
         <div class="now"><b></b><span></span></div>
         <div class="prog"><i></i></div>

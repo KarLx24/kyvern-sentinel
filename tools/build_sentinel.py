@@ -606,32 +606,52 @@ def lettering(name, text, size, mat, parent, at, depth=0.012, spacing=1.08, face
     return layer(name, face or T, depth / 2 - cut, cut, -cut * 0.5, depth / 2 + 0.0012)
 
 
+def prism(name, pts, size, mat, parent, at, z0, z1):
+    """A flat-topped block for a badge: the outline `pts` (clockwise, in units of `size`) standing
+    from z0 to z1 off the seat `at`."""
+    bm = bmesh.new()
+    lo = [bm.verts.new((x * size, y * size, z0)) for x, y in pts]
+    hi = [bm.verts.new((x * size, y * size, z1)) for x, y in pts]
+    n = len(pts)
+    for i in range(n):
+        bm.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i]))
+    bm.faces.new(lo[::-1])
+    bm.faces.new(hi)
+    return finish(name, bm, mat, parent, bevel=0, matrix=at)
+
+
 def crest(name, size, parent, at):
     """The Kyvern crest (from Karl's logo): a tall six-sided frame with a tab on each side, and a
     four-point star inside it: a tall blade crossed by a thin one. `size` is half its height.
     The frame is bronze and the star is light, so it takes the paint line's colour."""
-    def prism(nm, pts, mat, z0, z1):
-        bm = bmesh.new()
-        lo = [bm.verts.new((x * size, y * size, z0)) for x, y in pts]
-        hi = [bm.verts.new((x * size, y * size, z1)) for x, y in pts]
-        n = len(pts)
-        for i in range(n):
-            bm.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i]))
-        bm.faces.new(lo[::-1])
-        bm.faces.new(hi)
-        return finish(nm, bm, mat, parent, bevel=0, matrix=at)
-
     hexa = [(0, 1), (0.7, 0.4), (0.7, -0.4), (0, -1), (-0.7, -0.4), (-0.7, 0.4)]
     inner = [(x * 0.84, y * 0.87) for x, y in hexa]
     for i in range(6):  # the frame, one bar per side
         j = (i + 1) % 6
-        prism(name + ' frame', [hexa[i], hexa[j], inner[j], inner[i]], T, 0.0, 0.007)
-    prism(name + ' bed', inner, F, 0.0, 0.002)
+        prism(name + ' frame', [hexa[i], hexa[j], inner[j], inner[i]], size, T, parent, at, 0.0, 0.007)
+    prism(name + ' bed', inner, size, F, parent, at, 0.0, 0.002)
     for sx in (1, -1):
-        prism(name + ' tab', [(sx * 0.6, -0.075), (sx * 0.78, -0.075), (sx * 0.78, 0.075), (sx * 0.6, 0.075)][::sx], G, 0.0, 0.009)
-    prism(name + ' cross blade', [(-0.56, 0), (0, -0.075), (0.56, 0), (0, 0.075)], G, 0.0, 0.006)
-    prism(name + ' blade', [(0, 0.74), (-0.2, 0), (0, -0.74), (0.2, 0)], G, 0.0, 0.009)
-    prism(name + ' blade heart', [(0, 0.56), (-0.085, 0), (0, -0.56), (0.085, 0)], CORE, 0.0, 0.012)
+        prism(name + ' tab', [(sx * 0.6, -0.075), (sx * 0.78, -0.075), (sx * 0.78, 0.075), (sx * 0.6, 0.075)][::sx], size, G, parent, at, 0.0, 0.009)
+    prism(name + ' cross blade', [(-0.56, 0), (0, -0.075), (0.56, 0), (0, 0.075)], size, G, parent, at, 0.0, 0.006)
+    prism(name + ' blade', [(0, 0.74), (-0.2, 0), (0, -0.74), (0.2, 0)], size, G, parent, at, 0.0, 0.009)
+    prism(name + ' blade heart', [(0, 0.56), (-0.085, 0), (0, -0.56), (0.085, 0)], size, CORE, parent, at, 0.0, 0.012)
+
+
+def kyv_mark(name, size, parent, at):
+    """His own mark, for his short name Kyv (the same drawing as kyv.svg): a K inside a six-sided
+    armour plate. The upright and the upper arm are light, so they take the paint line's colour and
+    echo his visor chevron; the lower arm is bronze, and the joint is a small core diamond.
+    `size` is half its height. Only for centre parts: under a mirror the K would read backwards."""
+    hexa = [(0, 1), (0.866, 0.5), (0.866, -0.5), (0, -1), (-0.866, -0.5), (-0.866, 0.5)]
+    inner = [(x * 0.87, y * 0.87) for x, y in hexa]
+    for i in range(6):
+        j = (i + 1) % 6
+        prism(name + ' frame', [hexa[i], hexa[j], inner[j], inner[i]], size, T, parent, at, 0.0, 0.007)
+    prism(name + ' bed', inner, size, F, parent, at, 0.0, 0.002)
+    prism(name + ' upright', [(-0.397, 0.53), (-0.176, 0.53), (-0.176, -0.53), (-0.397, -0.53)], size, G, parent, at, 0.0, 0.009)
+    prism(name + ' upper arm', [(-0.088, 0), (0.368, 0.53), (0.632, 0.53), (0.176, 0)], size, G, parent, at, 0.0, 0.009)
+    prism(name + ' lower arm', [(-0.088, 0), (0.176, 0), (0.632, -0.53), (0.368, -0.53)], size, T, parent, at, 0.0, 0.009)
+    prism(name + ' joint', [(0.088, 0.1), (0.188, 0), (0.088, -0.1), (-0.012, 0)], size, CORE, parent, at, 0.0, 0.012)
 
 
 def mx(pts, s):
@@ -647,7 +667,9 @@ rig = empty('Sentinel')
 pelvis = empty('pelvis', rig, (0, 0, 2.4))
 box('Hip block', (0.6, 0.34, 0.26), F, pelvis, (0, 0.02, 0), bevel=0.03)
 cyl('Hip axle', 0.09, 0.9, F, pelvis, (0, 0, 0), 'x')
-plate('Belt plate', [(-0.3, 0.14), (0.3, 0.14), (0.35, 0.04), (0.2, -0.07), (-0.2, -0.07), (-0.35, 0.04)], 0.09, A2, pelvis, (0, -0.15, 0.12), inset=0.025)
+belt = plate('Belt plate', [(-0.3, 0.14), (0.3, 0.14), (0.35, 0.04), (0.2, -0.07), (-0.2, -0.07), (-0.35, 0.04)], 0.09, A2, pelvis, (0, -0.15, 0.12), inset=0.025)
+# his own mark, the Kyv K, worn as the belt badge
+kyv_mark('Kyv mark', 0.068, pelvis, seat(belt, (0, -2, 0.04), (0, 1, 0), lift=0.001))
 plate('Codpiece', [(-0.13, 0.1), (0.13, 0.1), (0.17, -0.06), (0.08, -0.4), (-0.08, -0.4), (-0.17, -0.06)], 0.13, A, pelvis, (0, -0.16, -0.04), (6, 0, 0), inset=0.035)
 plate('Codpiece rib', [(-0.05, 0.02), (0.05, 0.02), (0.035, -0.3), (-0.035, -0.3)], 0.03, A2, pelvis, (0, -0.285, -0.04), (6, 0, 0), inset=0.008, bevel=0.005)
 plate('Tail plate', [(-0.2, 0.14), (0.2, 0.14), (0.16, -0.02), (0.07, -0.26), (-0.07, -0.26), (-0.16, -0.02)], 0.1, A2, pelvis, (0, 0.28, 0), inset=0.02)
