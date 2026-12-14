@@ -726,8 +726,11 @@ for s in (1, -1):
     cyl('Neck cable', 0.03, 0.34, F, chest, (s * 0.15, -0.02, 0.76), 'z', rot=(0, s * 22, 0), seg=14, bevel=0.004)
 plate('Sternum', [(-0.07, 0.68), (0.07, 0.68), (0.045, 0.5), (0.0, 0.47), (-0.045, 0.5)], 0.13, A2, chest, (0, -0.2, 0), (-6, 0, 0), inset=0.015)
 box('Sternum light', (0.03, 0.012, 0.1), G, chest, (0, -0.338, 0.6), (-6, 0, 0), bevel=0)
-# marks: his unit number seated in the left chest panel, the Kyvern crest in the right one
-lettering('Unit mark', 'SN-01', 0.058, G, chest, seat(pec[1], (0.226, -2, 0.505), (0, 1, 0), lift=0.001))
+# marks: the Kyvern crest in the right chest panel
+# the builder's plate: who made him, raised in the left chest panel above his unit number
+for mark, text, size, dz in (('Maker mark', 'BUILT BY', 0.017, 0.047), ('Maker name', 'KARL SALVADOR', 0.0225, 0.014),
+                             ('Unit mark', 'ARKLON LABS \u00b7 SN-01', 0.0145, -0.024)):
+    lettering(mark, text, size, G, chest, seat(pec[1], (0.226, -2, 0.505 + dz), (0, 1, 0), lift=0.001), depth=0.007)
 crest('Crest', 0.086, chest, seat(pec[-1], (-0.226, -2, 0.505), (0, 1, 0), lift=0.001))
 cyl('Shoulder yoke', 0.09, 1.54, F, chest, (0, 0.02, 0.47), 'x')
 plate('Back plate', [(-0.42, 0.66), (0.42, 0.66), (0.3, 0.02), (-0.3, 0.02)], 0.1, A, chest, (0, 0.32, 0), inset=0.03)
