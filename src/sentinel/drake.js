@@ -534,7 +534,9 @@ export class DrakeActor {
 // the tail burner's axis in the last tail joint's frame, and the mouth gun's slide and muzzle in
 // its own frame (glTF axes, from tools/drake_build.py)
 const BURNER = { dir: new THREE.Vector3(0.301, -0.89, -0.343) };
-const GUN = { axis: new THREE.Vector3(0, 0.611, 0.109), muzzle: new THREE.Vector3(0, 0.611, 0.109), slide: 0.5 };
+// The gun stays inside his mouth (Karl: fire from inside the mouth, not on the snout): it only
+// slides up between his jaws, behind the teeth, so the fire pours out of his open mouth.
+const GUN = { axis: new THREE.Vector3(0, 0.611, 0.109), muzzle: new THREE.Vector3(0, 0.611, 0.109), slide: 0.16 };
 const COIL = { neck: [-0.55, -0.7, -0.55], tail: [0.45, 0.6, 0.7] };
 const DUST = new THREE.Color('#6b6f78');
 const HOT = new THREE.Color('#f4fbff');
