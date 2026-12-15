@@ -224,28 +224,30 @@ export class DrakeActor {
     this.rig.root.updateMatrixWorld(true);
     const a = new THREE.Vector3().setFromMatrixPosition(t2.pivot.matrixWorld);
     const b = new THREE.Vector3().setFromMatrixPosition(t3.pivot.matrixWorld);
-    const dir = b.clone().sub(a).normalize();
-    // the far end of the tail: its point furthest along the tail's own line
-    let best = -Infinity;
+    // the burner's axis in the joint's own frame: the model's (tools/drake_build.py prints it),
+    // or for the coded model the line from the middle tail joint on through this one
+    const inv = t3.pivot.matrixWorld.clone().invert();
+    const ldir = (this.rig.get('drakegun') ? BURNER.dir.clone() : b.clone().sub(a).normalize().transformDirection(inv)).normalize();
+    // the end of the tail: the points furthest along that axis, averaged, so the flame sits in
+    // the middle of the bell
     const p = new THREE.Vector3();
-    const tip = new THREE.Vector3();
+    const pts = [];
+    let best = -Infinity;
+    t3.body.updateWorldMatrix(true, true);
     t3.body.traverse((o) => {
       if (!o.isMesh) return;
       const pos = o.geometry.getAttribute('position');
-      for (let i = 0; i < pos.count; i += 3) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        const d = p.clone().sub(b).dot(dir);
-        if (d > best) {
-          best = d;
-          tip.copy(p);
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+        const d = p.dot(ldir);
+        if (d > best - 0.03) {
+          if (d > best) best = d;
+          pts.push(p.clone());
         }
       }
     });
-    // centre it on the tail's line, just inside the end
-    const on = b.clone().addScaledVector(dir, best - 0.02);
-    const inv = t3.pivot.matrixWorld.clone().invert();
-    const at = on.applyMatrix4(inv);
-    const ldir = dir.clone().transformDirection(inv);
+    const rim = pts.filter((q) => q.dot(ldir) > best - 0.03);
+    const at = rim.reduce((s2, q) => s2.add(q), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, rim.length));
     const g = new THREE.Group();
     g.position.copy(at);
     g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), ldir);
@@ -423,9 +425,10 @@ export class DrakeActor {
     const fireC = fl ? fl.body : glowC;
     if (gun) {
       // the gun's own forward line in the head's frame is the head's: the measure's `dir`
-      gun.offset.copy(this.local.dir).multiplyScalar(this.gunSlide() * this.gunOut);
+      gun.offset.copy(GUN.axis).normalize().multiplyScalar(GUN.slide * this.gunOut);
       gun.pivot.updateWorldMatrix(true, false);
-      this.gunAt.copy(this.gunTip()).applyMatrix4(gun.pivot.matrixWorld);
+      this.gunAt.copy(GUN.muzzle).applyMatrix4(gun.pivot.matrixWorld);
+      this.aim.copy(GUN.axis).transformDirection(gun.pivot.matrixWorld); // the fire goes where the barrel points
     } else this.gunAt.copy(this.mouth);
     const fire = br * this.gunOut * (0.82 + 0.18 * Math.sin(time * 9) * Math.sin(time * 4.1));
     this.breath.visible = fire > 0.02;
@@ -433,7 +436,7 @@ export class DrakeActor {
       this.breath.position.copy(this.gunAt);
       this.breath.quaternion.setFromUnitVectors(this.v.set(0, 0, -1), this.aim);
       const len = 2.2 + 1.4 * fire;
-      this.breath.scale.set(0.16 + 0.14 * fire, 0.16 + 0.14 * fire, len);
+      this.breath.scale.set(0.05 + 0.03 * fire, 0.05 + 0.03 * fire, len);
       const u = this.breath.material.uniforms;
       if (fl) {
         u.uColor.value.copy(fl.body);
@@ -447,7 +450,7 @@ export class DrakeActor {
       // the fire rolls on past the jet: hot specks, embers falling and dark smoke above it
       const save = this.mouth.clone();
       this.mouth.copy(this.gunAt);
-      for (let i = 0; i < 6; i++) this.puff(this.aim, 9 + Math.random() * 6, fire, fireC);
+      for (let i = 0; i < 7; i++) this.puff(this.aim, 7 + Math.random() * 6, fire, fireC, 1.7);
       this.mouth.copy(save);
       if (this.arsenal?.smoke && Math.random() < 0.5) {
         this.v.copy(this.gunAt).addScaledVector(this.aim, len * (0.6 + Math.random() * 0.4));
@@ -503,47 +506,6 @@ export class DrakeActor {
     return { tilt: -0.46 * rear, roar: this.roar, bite: this.bite, mouth: this.mouth, aim: this.aim };
   }
 
-  // how far the gun slides forward, and where its muzzle is in its own frame (from the model, measured once)
-  gunSlide() {
-    this.gunGeom();
-    return this._gun.slide;
-  }
-  gunTip() {
-    this.gunGeom();
-    return this._gun.tip;
-  }
-  gunGeom() {
-    if (this._gun) return;
-    const gun = this.rig.get('drakegun');
-    const box = new THREE.Box3();
-    gun.body.updateWorldMatrix(true, true);
-    const inv = gun.pivot.matrixWorld.clone().invert();
-    const p = new THREE.Vector3();
-    let best = -Infinity;
-    const tip = new THREE.Vector3();
-    gun.body.traverse((o) => {
-      if (!o.isMesh) return;
-      const pos = o.geometry.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
-        box.expandByPoint(p);
-        const d = p.dot(this.local.dir);
-        if (d > best) {
-          best = d;
-          tip.copy(p);
-        }
-      }
-    });
-    // the muzzle: on the barrel's centre line at its front face
-    const c = box.getCenter(new THREE.Vector3());
-    const along = this.local.dir;
-    const mid = c.clone().addScaledVector(along, best - c.dot(along));
-    // it slides out until its muzzle is just inside the lips
-    const lips = this.local.at.clone().sub(gun.pivot.position);
-    const slide = Math.max(0.05, lips.dot(along) - best + 0.04);
-    this._gun = { tip: mid, slide };
-  }
-
   // a puff of dust off the ground under a foot
   dust(part, n) {
     if (!part || !this.arsenal?.smoke) return;
@@ -557,7 +519,7 @@ export class DrakeActor {
   }
 
   // plasma out of his jaw: hot specks thrown along `dir`
-  puff(dir, speed, power, color) {
+  puff(dir, speed, power, color, grow = 1) {
     const g = this.arsenal?.glow;
     if (!g) return;
     const j = 0.18 * speed;
@@ -565,10 +527,14 @@ export class DrakeActor {
     const vy = dir.y * speed + (Math.random() - 0.5) * j;
     const vz = dir.z * speed + (Math.random() - 0.5) * j;
     const c = Math.random() < 0.35 ? HOT : color;
-    g.add(this.mouth, vx, vy, vz, c, 0.9 * power, 0.08, 0.5 + Math.random() * 0.4, 0.28 + Math.random() * 0.22);
+    g.add(this.mouth, vx, vy, vz, c, 0.9 * power, 0.08, (0.5 + Math.random() * 0.4) * grow, 0.28 + Math.random() * 0.22);
   }
 }
 // how far each neck and tail joint turns to curl him up (radians, about his up axis)
+// the tail burner's axis in the last tail joint's frame, and the mouth gun's slide and muzzle in
+// its own frame (glTF axes, from tools/drake_build.py)
+const BURNER = { dir: new THREE.Vector3(0.301, -0.89, -0.343) };
+const GUN = { axis: new THREE.Vector3(0, 0.611, 0.109), muzzle: new THREE.Vector3(0, 0.611, 0.109), slide: 0.5 };
 const COIL = { neck: [-0.55, -0.7, -0.55], tail: [0.45, 0.6, 0.7] };
 const DUST = new THREE.Color('#6b6f78');
 const HOT = new THREE.Color('#f4fbff');

@@ -16,6 +16,8 @@ const BUILD = {
   chest: [0.94, 1, 0.86], abdomen: 0.84, pelvis: 0.8, core: 0.92, prow: 0.9,
   shoulder: 0.9, pauldron: 0.88, upperarm: 0.84, forearm: 0.9, hand: 0.95,
   thigh: 0.8, knee: 0.82, boot: 0.9,
+  // the Drake's limb armour sits on the limb's own joint, so it takes the same trim as the limb
+  dshoulder: 0.88, darm: 0.84, dgreave: 0.9, dclaw: 0.95, dhaunch: 0.8, dshin: 0.82, dtoe: 0.9,
   span: 0.95, hips: 0.82, legs: 1.06, arms: 1.04,
 };
 
@@ -42,7 +44,8 @@ const CENTRE = [
   { id: 'drakejaw', node: 'drake_jaw', parent: 'drakehead', label: 'Drake jaw', section: 'helm', stowed: true, explode: [0, -0.3, 0.3], note: 'Lower jaw on its own hinge: bronze teeth, side guards and a chin guard.' },
   { id: 'tail1', node: 'drake_tail1', parent: 'pelvis', label: 'Tail, root', section: 'torso', stowed: true, explode: [0, -0.3, -0.15], note: 'The heavy first three tail collars. They balance the weight of the neck and head.' },
   { id: 'tail2', node: 'drake_tail2', parent: 'tail1', label: 'Tail, middle', section: 'torso', stowed: true, explode: [0, -0.3, -0.15], note: 'Three middle tail collars.' },
-  { id: 'tail3', node: 'drake_tail3', parent: 'tail2', label: 'Tail, tip', section: 'torso', stowed: true, explode: [0, -0.3, -0.15], note: 'The last two collars and the crossed bronze blade.' },
+  { id: 'tail3', node: 'drake_tail3', parent: 'tail2', label: 'Tail, tip', section: 'torso', stowed: true, explode: [0, -0.3, -0.15], note: 'The last two collars and the tail burner: a bronze collar and a flared bell that burns all the time.' },
+  { id: 'drakegun', node: 'drake_gun', parent: 'drakehead', label: 'Mouth gun', section: 'helm', stowed: true, explode: [0, 0.2, 0.5], note: 'A flame gun folded inside his skull: vented shroud, fins and a bronze muzzle. It slides out between his jaws in Onslaught and breathes fire.' },
 ];
 const SIDE = [
   { id: 'shoulder', parent: 'chest', label: 'Shoulder', section: 'shoulders', explode: [0.5, 0.12, 0], note: 'Ball joint that carries the arm.' },
@@ -54,6 +57,14 @@ const SIDE = [
   { id: 'knee', parent: 'thigh', label: 'Knee and shin', section: 'legs', explode: [0, -0.34, 0], note: 'Knee drum, shin shell with the bronze V, pistons behind.' },
   { id: 'boot', parent: 'knee', label: 'Boot', section: 'boots', explode: [0, -0.3, 0], note: 'Striker foot: a low wedge that splits into two bronze-edged toe blades, with a raked heel spur and a light line down each side.' },
   { id: 'nacelle', parent: 'pelvis', label: 'Engine pod', section: 'legs', explode: [0.4, 0, 0], stowed: true, note: 'Jet engine nacelle: shell, intake ring and tail fin. Folded away at the hip until he transforms.' },
+  // the Drake's limb armour: rounded sleeves, shoulder domes, paws and talons (tools/drake_build.py)
+  { id: 'dshoulder', node: 'drake_shoulder', parent: 'pauldron', label: 'Drake shoulder guard', section: 'shoulders', stowed: true, explode: [0.3, 0.3, 0], note: 'A domed guard over the shoulder block, for the Drake.' },
+  { id: 'darm', node: 'drake_arm', parent: 'upperarm', label: 'Drake foreleg sleeve', section: 'arms', stowed: true, explode: [0.15, -0.2, 0], note: 'Lapped armour bands round the upper foreleg, open at the back so the mechanism shows.' },
+  { id: 'dgreave', node: 'drake_greave', parent: 'forearm', label: 'Drake foreleg greave', section: 'arms', stowed: true, explode: [0.15, -0.2, 0], note: 'Rounded greave over the lower foreleg, with a raised rib and a light line.' },
+  { id: 'dclaw', node: 'drake_claw', parent: 'hand', label: 'Drake forepaw', section: 'arms', stowed: true, explode: [0, -0.25, 0.1], note: 'A rounded paw over the fist: three curved talons, a dew claw and tendon ridges.' },
+  { id: 'dhaunch', node: 'drake_haunch', parent: 'thigh', label: 'Drake haunch', section: 'legs', stowed: true, explode: [0.2, -0.2, 0], note: 'Rounded armour bands over the haunch.' },
+  { id: 'dshin', node: 'drake_shin', parent: 'knee', label: 'Drake hind shin', section: 'legs', stowed: true, explode: [0.2, -0.2, 0], note: 'Lapped bands down the hind shin.' },
+  { id: 'dtoe', node: 'drake_toe', parent: 'boot', label: 'Drake hind foot', section: 'boots', stowed: true, explode: [0, -0.25, 0.1], note: 'A rounded toe cap with three talons.' },
   { id: 'wingdrive', parent: 'chest', label: 'Wing drive', section: 'wings', explode: [0.4, 0.35, -0.45], pivot: [0.26, 0.42, 0.42], note: 'Arm and bronze spar that carry the fan, with four rotors.' },
 ];
 const MINOR = /^(bolt|marker|seam|housing lug|.* bolt|.* pin|.* light)$/i;
@@ -145,7 +156,8 @@ export function buildFromBlender(rig, mats, gltf) {
   for (const side of ['l', 'r']) {
     const S = side.toUpperCase();
     for (const d of SIDE) {
-      const node = nodes[`${d.id}_${S}`];
+      const node = nodes[`${d.node || d.id}_${S}`];
+      if (!node) continue; // an older model without this part
       const world = new THREE.Matrix4().copy(node.matrixWorld);
       if (d.pivot) world.multiply(m4.makeTranslation(d.pivot[0], d.pivot[2], -d.pivot[1])); // Blender xyz -> page x, z, -y
       const parent = CENTRE.some((c) => c.id === d.parent) ? d.parent : `${d.parent}_${side}`;
@@ -235,9 +247,9 @@ function applyBuild(rig, b) {
     if (kind === 'shoulder' && b.span) joint.x *= b.span;
     if (kind === 'thigh' && b.hips) joint.x *= b.hips;
     if (kind === 'knee' || kind === 'boot') joint.y *= L;
-    if (kind === 'thigh' || kind === 'knee') part.body.scale.y *= L;
+    if (kind === 'thigh' || kind === 'knee' || kind === 'dhaunch' || kind === 'dshin') part.body.scale.y *= L;
     if (kind === 'forearm' || kind === 'hand') joint.multiplyScalar(A);
-    if (kind === 'upperarm' || kind === 'forearm') part.body.scale.y *= A;
+    if (kind === 'upperarm' || kind === 'forearm' || kind === 'darm' || kind === 'dgreave') part.body.scale.y *= A;
   }
   // longer legs: lift him so his soles stay on the floor
   rig.tilt.position.y += before - sole();
