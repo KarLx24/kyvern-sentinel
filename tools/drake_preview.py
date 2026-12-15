@@ -1,6 +1,6 @@
 # Renders Kyv as the Drake straight from the model build: the robot from build_sentinel.py,
 # posed the way the page poses him, with the Drake parts out (see tools/drake_build.py).
-# Run:  python3 tools/drake_preview.py -- --view three|side|head|front|rear|face [--samples 48] [--res 1400x900] [--out path.png] [--robot]
+# Run:  python3 tools/drake_preview.py -- --view three|side|head|front|rear|face|paw|hind|tip [--samples 48] [--res 1400x900] [--out path.png] [--robot]
 # --robot renders him standing instead (the Drake parts stay hidden), to check they fold away.
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,6 +35,9 @@ hi = Vector([max(p[i] for p in pts) for i in range(3)])
 C = (lo + hi) / 2
 print('BOUNDS', [round(v, 2) for v in lo], [round(v, 2) for v in hi])
 hpos = bpy.data.objects['drake_head'].matrix_world.translation if not ROBOT else C
+ppos = bpy.data.objects['hand_L'].matrix_world.translation
+fpos = bpy.data.objects['boot_L'].matrix_world.translation + Vector((0, -0.55, -0.22))
+tpos = bpy.data.objects['drake_tail3'].matrix_world.translation + Vector((0.22, 0.5, 0.25)) if not ROBOT else C
 far = max(hi.x - lo.x, hi.y - lo.y) / 6.2  # frame him whatever his length
 VIEWS = {
     'three': (C + Vector((7.4, -8.2, 3.3)) * far, C + Vector((0, 0, -0.25)), 50),
@@ -43,6 +46,9 @@ VIEWS = {
     'rear': (C + Vector((5.5, 9.0, 3.2)) * far, C + Vector((0, 0, -0.3)), 50),
     'head': (hpos + Vector((2.0, -2.2, 0.7)), hpos + Vector((0, -0.35, 0.1)), 60),
     'face': (hpos + Vector((0.9, -3.0, 0.35)), hpos + Vector((0, -0.45, 0.05)), 60),
+    'paw': (ppos + Vector((1.7, -1.9, 0.55)), ppos + Vector((0, 0, -0.05)), 60),
+    'tip': (tpos + Vector((1.3, 0.9, 0.45)), tpos, 60),
+    'hind': (fpos + Vector((1.9, -1.7, 0.7)), fpos + Vector((0, 0, 0.05)), 60),
 }
 fl = bpy.data.materials['Floor'].node_tree.nodes
 for nd in fl:

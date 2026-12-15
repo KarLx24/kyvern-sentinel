@@ -168,7 +168,7 @@ class Puffs {
 
 // An engine flame: a long cone with a white-hot core and shock diamonds standing in it. The body
 // burns in uColor, fades to uTip at the far end, and its heart is uCore.
-function burnFlame() {
+export function burnFlame() {
   const geo = new THREE.ConeGeometry(1, 1, 48, 40, true);
   geo.translate(0, 0.5, 0);
   geo.rotateX(Math.PI); // wide end at the origin, tip at -y
@@ -725,6 +725,8 @@ export function buildArsenal({ rig, stage, paint, forms, effects, kit = 'booster
     tips,
     smoke,
     glow,
+    // the flame colours this frame ({ body, tip, core }), for other fires that burn to match (the Drake's tail and breath)
+    flame: { body: fBody, tip: fTip, core: fCore },
     // the booster flames' colours: a preset from FLAMES, or nothing to follow the paint line
     setFlame(preset) {
       flamePreset = preset && preset.color ? preset : null;

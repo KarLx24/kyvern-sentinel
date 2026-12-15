@@ -80,7 +80,9 @@ export class Walker {
     const root = this.rig.root;
     // the turbo boosters: two and a half times the speed in the air, a sprint on foot
     this.kick = flying ? damp(this.kick, 0, 0.9, dt) : 0;
-    const pace = (flying ? 5.2 : fwd < 0 ? 1.0 : 1.7) * (1 + this.boost * (flying ? 1.5 : 0.9)) * (1 + this.kick * 1.3);
+    // the gallop (the Courser) eases in with speed, and runs at about three times a walk
+    this.gal = damp(this.gal || 0, this.gallop && !flying ? Math.min(1, Math.abs(fwd) * 1.2) : 0, 2.2, dt);
+    const pace = (flying ? 5.2 : fwd < 0 ? 1.0 : 1.7) * (1 + this.boost * (flying ? 1.5 : 0.9)) * (1 + this.kick * 1.3) * (1 + 0.8 * this.gal);
     this.heading += this.turn * (flying ? 1.3 : 1.7) * dt;
     this.speed = this.fwd * pace;
     root.position.x += Math.sin(this.heading) * this.speed * dt;
@@ -92,7 +94,8 @@ export class Walker {
 
     const walking = !flying && this.moving;
     this.gait = damp(this.gait, walking ? Math.max(Math.abs(this.fwd), Math.abs(this.turn) * 0.6) : 0, 6, dt);
-    const stride = Math.abs(this.speed) > 0.05 ? this.speed * 3.6 : this.turn * 3.2;
+    // a gallop takes long bounds: fewer, longer strides for the ground covered (about 2 a second flat out)
+    const stride = Math.abs(this.speed) > 0.05 ? this.speed * (3.6 - 1.75 * this.gal) : this.turn * 3.2;
     if (this.gait > 0.01) this.phase += stride * dt;
     else this.phase = damp(this.phase, Math.round(this.phase / Math.PI) * Math.PI, 8, dt);
 
@@ -100,7 +103,40 @@ export class Walker {
     const g = this.gait;
     const s = Math.sin(this.phase);
     const c = Math.cos(this.phase);
-    if (g > 0.001 && this.quad) {
+    this.rock = 0;
+    if (g > 0.001 && this.quad && this.gal > 0.01) {
+      // The gallop. The hind legs strike close together, then the front pair half a stride later;
+      // the back flexes (gathered, all four feet under him) and stretches (reaching out front and
+      // back) once a stride, his body rocks and rises over each bound, and his tail and neck move
+      // with it (drake.js). It blends from the trot as he speeds up, so nothing pops.
+      const G = this.gal * g;
+      const T = 1 - this.gal;
+      for (const [side, k, lead] of [['l', 1, 0], ['r', -1, 0.45]]) {
+        // the trot, fading out
+        const hipT = -0.42 * s * k * g * T;
+        const bendT = 0.9 * Math.max(0, c * k) * g * T;
+        const swingT = 0.4 * s * k * g * T;
+        const liftT = 0.95 * Math.max(0, -c * k) * g * T;
+        // the gallop: both hind legs in near step, the fronts half a stride behind them
+        const qh = this.phase + lead;
+        const qf = this.phase + Math.PI + lead * 0.8;
+        const hip = (0.16 - 0.62 * Math.sin(qh)) * G; // reaching well back behind him on the drive
+        const bend = 0.85 * Math.max(0, Math.cos(qh)) * G;
+        const swing = (-0.08 - 0.46 * Math.sin(qf)) * G;
+        const lift = 0.95 * Math.max(0, Math.cos(qf)) * G;
+        f.nudge(`thigh_${side}`, hipT - bendT * 0.35 + hip - bend * 0.4, 0, 0);
+        f.nudge(`knee_${side}`, bendT + bend, 0, 0);
+        f.nudge(`boot_${side}`, -hipT * 0.5 - bendT * 0.55 - hip * 0.55 - bend * 0.6, 0, 0);
+        f.nudge(`shoulder_${side}`, swingT - liftT * 0.3 + swing - lift * 0.35, 0, 0);
+        f.nudge(`forearm_${side}`, -liftT - lift, 0, 0);
+        f.nudge(`hand_${side}`, liftT * 0.8 + lift * 0.9, 0, 0);
+      }
+      // the spine: gathered when the hind feet reach forward, stretched as they drive back
+      const flex = Math.sin(this.phase + 0.2) * G;
+      f.nudge('abdomen', FLEX * flex, 0, 0.06 * s * g * T);
+      f.nudge('chest', FLEX * 0.8 * flex + 0.02 * Math.abs(c) * g * T, 0, -0.08 * s * g * T);
+      this.rock = 0.05 * Math.cos(this.phase + 0.2) * G;
+    } else if (g > 0.001 && this.quad) {
       // on all fours (the Drake): a trot, each front leg moving with the hind leg on the other side.
       // A leg swings forward while it is lifted; a front leg lifts by folding at the elbow and wrist.
       // His back sways side to side with the stride and his head bobs.
@@ -133,11 +169,13 @@ export class Walker {
       f.nudge('helm', 0, 0.04 * s * g, 0);
     }
     // step bounce, and banking into turns while flying
-    this.bob = (-0.035 + 0.05 * Math.abs(c)) * g;
+    // at the gallop he rises over each bound and comes down hard on the hind feet
+    const bound = this.gal * g;
+    this.bob = (-0.035 + 0.05 * Math.abs(c)) * g * (1 - bound) + bound * (0.06 + 0.09 * Math.sin(this.phase - 1.1));
     // flying, the whole body banks into turns and dips its nose a little at speed (the page applies
     // it to the tilt group, so it works whatever shape the form is)
     // and pitches up to climb, down to dive
-    this.bank = flying ? { pitch: 0.06 * this.fwd - Math.max(-0.5, Math.min(0.5, 0.1 * this.vz)), roll: -0.4 * this.turn * (1 + 0.4 * this.boost) } : { pitch: 0, roll: 0 };
+    this.bank = flying ? { pitch: 0.06 * this.fwd - Math.max(-0.5, Math.min(0.5, 0.1 * this.vz)), roll: -0.4 * this.turn * (1 + 0.4 * this.boost) } : { pitch: this.rock, roll: -0.12 * this.turn * this.gal };
   }
 }
 
@@ -145,6 +183,8 @@ export class Walker {
 // he looks and lights up, plus an optional `pose` of extra joint rotation in degrees.
 const NUM = { pulse: 1, level: 1, look: 1, sway: 1, lean: 0, spin: 1, tiltHead: 0, talk: 0, scan: 0, flare: 0, beat: 0, drop: 0, fire: 0, low: 0, lash: 0, snarl: 0, breath: 0, curl: 0, prowl: 0 };
 const RAD = Math.PI / 180;
+// how far his back bends at the gallop (radians, each of abdomen and chest)
+const FLEX = 0.16;
 
 export class Behaviour {
   constructor(forms) {
