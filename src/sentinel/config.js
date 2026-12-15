@@ -75,21 +75,25 @@ export const FORMS = {
     // `tilt` lays the whole body forward about the hips and `height` lowers the hips to his stance.
     tilt: [99.9, 0, 0],
     height: -0.72,
-    duration: 3.4,
-    // He does not bend over to change. He drops into a crouch, springs up, pulls his knee in and
-    // snaps out a spinning kick as he turns once round in the air, then folds into the Drake on the
-    // way down and lands on all fours. It runs at the speed a real jump takes: about 1.3 s in the
-    // air (a slow jump reads as floating). Going back he springs up off all fours and unfolds.
+    // Karl (2026-12-15): the spinning kick tears him apart part by part in mid air, and he is
+    // complete as the Drake the moment he lands; quick, not a long float. So the change bursts
+    // like the jet's: each part is thrown clear in turn as the kick goes out, flies to its place
+    // on the Drake while he falls, and locks in as his feet hit the ground. Under two seconds.
+    duration: 1.9,
+    burst: 0.7,
+    crack: [0.18, 0.22, 0.8], // the whole body cracks open only as the kick goes out
+    // He drops into a crouch, springs up, pulls his knee in and snaps out a spinning kick as he
+    // turns once round in the air. A real jump of 1.7 m is about 1.2 s in the air.
     //   air      [from, to] the part of the change he is off the ground for, and `rise` how high (m)
     //   chamber  [in, held from, held to, out] the knee pulled in before the kick, and its pose
     //   kick     the same four times for the kick itself; `pose` is the joint turns it adds (degrees),
     //            `lean` how far the whole body leans back, and `spin` [from, to] when he turns round
     //   airBack, riseBack   the jump for the change back to the robot
     leap: {
-      air: [0.1, 0.5], rise: 2.3,
-      chamber: [0.07, 0.14, 0.17, 0.21],
-      kick: [0.17, 0.205, 0.26, 0.36], lean: -30, spin: [0.11, 0.4],
-      airBack: [0.42, 0.82], riseBack: 1.7,
+      air: [0.12, 0.76], rise: 1.7,
+      chamber: [0.12, 0.18, 0.22, 0.27],
+      kick: [0.22, 0.27, 0.34, 0.46], lean: -30, spin: [0.13, 0.52],
+      airBack: [0.1, 0.66], riseBack: 1.4,
       tuck: {
         thigh_r: [-112, 0, -6], knee_r: [128, 0, 0], boot_r: [-10, 0, 0],
         thigh_l: [-48, 0, 6], knee_l: [100, 0, 0], boot_l: [-36, 0, 0],
@@ -114,13 +118,15 @@ export const FORMS = {
     // he changes in the middle of the kick (Karl: "transforming mid kick"): the body starts to
     // fold while the leg is still out and he is still turning, the neck and head come out on the
     // way down, and the tail whips out as he lands
+    // part by part, as the kick goes out: helm and arms first, then the body and legs, then the
+    // neck and boosters, the head and tail last; every part locks in by the landing (air ends 0.76)
     steps: [
-      [0.235, 0.48, ['body', 'pelvis', 'abdomen', 'chest', 'core', 'spine', 'thigh', 'knee', 'boot', 'dhaunch', 'dshin', 'dtoe']],
-      [0.25, 0.48, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand', 'dshoulder', 'darm', 'dgreave', 'dclaw']],
-      [0.26, 0.36, ['helm']],
-      [0.3, 0.5, ['neck1', 'neck2', 'booster']],
-      [0.36, 0.56, ['drakehead', 'drakejaw', 'drakegun', 'tail1']],
-      [0.44, 0.7, ['tail2', 'tail3']],
+      [0.24, 0.46, ['helm']],
+      [0.25, 0.7, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand', 'dshoulder', 'darm', 'dgreave', 'dclaw']],
+      [0.28, 0.72, ['body', 'pelvis', 'abdomen', 'chest', 'core', 'spine', 'thigh', 'knee', 'boot', 'dhaunch', 'dshin', 'dtoe']],
+      [0.31, 0.73, ['neck1', 'neck2', 'booster']],
+      [0.34, 0.75, ['drakehead', 'drakejaw', 'drakegun', 'tail1']],
+      [0.37, 0.76, ['tail2', 'tail3']],
     ],
     params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 1, run: 0 },
   },
@@ -181,7 +187,11 @@ export const FORMS = {
       return FORMS.drake.tilt;
     },
     height: -0.62,
-    duration: 3.4,
+    duration: 1.9,
+    burst: 0.7,
+    get crack() {
+      return FORMS.drake.crack;
+    },
     get joints() {
       return { ...FORMS.drake.joints, ...pair('knee', [88, 0, 0]), ...pair('boot', [-44, 0, 0]), neck1: [10, 0, 0], neck2: [-4, 0, 0], drakehead: [-6, 0, 0] };
     },

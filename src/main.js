@@ -183,7 +183,7 @@ const api = {
       pilot.route = null;
       const homeAz = Math.atan2(stage.homeDir.x, stage.homeDir.z);
       const homeEl = Math.asin(stage.homeDir.y);
-      if (FORMS[id].burst != null || FORMS[forms.from].burst != null) {
+      if ((FORMS[id].burst != null || FORMS[forms.from].burst != null) && !isBeast(id) && !isBeast(forms.from)) {
         // a full transformation: the camera comes in a little and circles him slowly while it plays
         const off = new THREE.Vector3().subVectors(stage.camera.position, stage.controls.target);
         const az = Math.atan2(off.x, off.z);
@@ -194,6 +194,7 @@ const api = {
         // Drake to Courser and back: no jump, he just gathers himself up or settles, quickly,
         // and the camera swings round to his side to watch him run (or back to his front quarter)
         forms.duration = 1.1;
+        forms.calm = true; // no bursting apart between his two beast forms
         const off = new THREE.Vector3().subVectors(stage.camera.position, stage.controls.target);
         const az = Math.atan2(off.x, off.z);
         const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
@@ -771,7 +772,7 @@ function tick(real) {
   const act = actor.update(dt, { k: beast, st: stNow, cur: behaviour.cur, walker, active: asBeast && !forms.busy && beast > 0.98, time });
   animateDrake(drake, forms, {
     k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway,
-    roar: Math.max(act.roar, act.bite * 0.9, behaviour.cur.snarl * 0.5, behaviour.cur.breath * 0.55), lash: behaviour.cur.lash, low: behaviour.cur.low * (1 - act.roar),
+    roar: Math.max(act.roar, act.bite * 0.9, behaviour.cur.snarl * 0.5, behaviour.cur.breath * 0.75), lash: behaviour.cur.lash, low: behaviour.cur.low * (1 - act.roar),
     run: (walker.gal || 0) * walker.gait, stride: walker.phase,
   });
   const leap = leapNow();
@@ -797,7 +798,7 @@ function tick(real) {
     }
     leapWas = leap.u;
   } else leapWas = 0;
-  forms.update(dt * (leap ? 1 - 0.62 * leap.kick : 1)); // time slows as the kick lands, while the camera keeps moving
+  forms.update(dt * (leap ? 1 - 0.3 * leap.kick : 1)); // time slows as the kick lands, while the camera keeps moving
   if (tourWait && !forms.busy && !homing) {
     tourWait = false;
     tour.steps = tourSteps(); // for the form he is in now
@@ -811,9 +812,11 @@ function tick(real) {
   }
   forms.locks.length = 0;
   // a shockwave when a full transformation starts and when the last part locks in
-  const bursting = forms.busy && (FORMS[forms.current].burst != null || FORMS[forms.from].burst != null);
-  if (bursting && !wasBursting) effects.boom(model.reactor.getWorldPosition(lockAt), 1);
-  if (!forms.busy && wasBursting) effects.boom(model.reactor.getWorldPosition(lockAt), 1.3);
+  const bursting = forms.busy && !forms.calm && (FORMS[forms.current].burst != null || FORMS[forms.from].burst != null);
+  // (the beast forms' jump has its own shockwaves, on take-off and landing)
+  const leapt = isBeast(forms.current) || isBeast(forms.from);
+  if (bursting && !wasBursting && !leapt) effects.boom(model.reactor.getWorldPosition(lockAt), 1);
+  if (!forms.busy && wasBursting && !leapt) effects.boom(model.reactor.getWorldPosition(lockAt), 1.3);
   wasBursting = bursting;
   // a slow camera move round him while he transforms, a little closer in, so every step is seen
   if (forms.busy && cine && !camFree && !stage.dragging) {

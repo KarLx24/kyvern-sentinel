@@ -158,6 +158,7 @@ export class Forms {
     this.current = id;
     this.t = 0;
     this.duration = this.forms[id].duration || this.forms[this.from].duration || 2.2;
+    this.calm = false;
     return true;
   }
 
@@ -179,7 +180,7 @@ export class Forms {
     const fa = this.forms[this.from];
     const fb = this.forms[this.current];
 
-    const bursting = fb.burst ?? fa.burst;
+    const bursting = this.calm ? null : fb.burst ?? fa.burst; // `calm`: this change is a plain blend (set by the page)
     const burst = this.t < 1 ? bursting : 0;
     for (const [id, part] of this.rig.parts) {
       const raw = this.t < 1 ? this.localRaw(id, this.t) : 1;
@@ -210,8 +211,11 @@ export class Forms {
     // first cracks the whole body open a little, then each part flies on its own (above)
     if (this.t >= 1) this.rig.pulse(0);
     else if (bursting) {
-      const t = fb.burst != null ? this.t : 1 - this.t;
-      const crack = 0.3 * ease(Math.min(1, t / 0.1)) * (1 - ease(Math.min(1, Math.max(0, (t - 0.72) / 0.22))));
+      // `crack` [how wide, from, to]: when the whole body cracks open (default all through)
+      const f = fb.burst != null ? fb : fa;
+      const [w, c0, c1] = f.crack || [0.3, 0, 1];
+      const t = ((fb.burst != null ? this.t : 1 - this.t) - c0) / (c1 - c0);
+      const crack = t <= 0 || t >= 1 ? 0 : w * ease(Math.min(1, t / 0.1)) * (1 - ease(Math.min(1, Math.max(0, (t - 0.72) / 0.22))));
       this.rig.pulse(crack, crack * 0.7);
     } else this.rig.pulse(Math.sin(Math.PI * this.t) * (fa.steps || fb.steps ? 0.12 : 0.3));
   }
