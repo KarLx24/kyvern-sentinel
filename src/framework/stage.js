@@ -64,6 +64,12 @@ export class Stage {
     controls.minPolarAngle = 0.25;
     controls.maxPolarAngle = Math.PI / 2 + 0.06;
     controls.rotateSpeed = 0.7;
+    // Shift is the turbo key, and OrbitControls turns a Shift-drag into a pan (which is off here),
+    // so the camera froze while he boosted. A drag always turns the view, whatever keys are held.
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target !== canvas || !(e.shiftKey || e.ctrlKey || e.metaKey)) return;
+      for (const k of ['shiftKey', 'ctrlKey', 'metaKey']) Object.defineProperty(e, k, { value: false });
+    }, true);
     controls.addEventListener('start', () => {
       this.goal = null;
       this.spin = 0;

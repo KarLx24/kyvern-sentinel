@@ -53,60 +53,18 @@ export const FLAMES = [
 //   fly   0..1  he flies a patrol circuit on his own
 //   beast 0..1  he is the Drake: on all fours, his own neck, head and tail out
 const pair = (name, v) => ({ [`${name}_l`]: v, [`${name}_r`]: v });
+// where the boosters ride as the Drake, in his chest's frame: in close and back along his spine
+const DRAKE_BACK = [0.13, -0.5, -0.2];
 export const FORMS = {
   sentinel: {
     label: 'Sentinel',
     caption: 'Robot form, standing watch',
     joints: { ...pair('shoulder', [4, 0, 9]), ...pair('forearm', [-16, 0, -3]), ...pair('thigh', [-2, 0, 7]), ...pair('knee', [5, 0, 0]), ...pair('boot', [-3, 0, -7]) },
-    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 0 },
-  },
-  vehicle: {
-    label: 'Fighter jet',
-    caption: 'Vehicle form: he comes apart and rebuilds himself as a fighter jet with ignition boosters',
-    // Every part lets go, flies to its place on the jet and locks in. The spine lies flat with the
-    // chest forward and the reactor on top; the prow comes out of the chest as the nose and canopy;
-    // the legs close up side by side as the twin engines, with the soles as exhausts and the engine
-    // pods' fins as the twin tails; the shoulders and upper arms are the intakes beside the cockpit;
-    // the forearms hang under the wings as missiles; the wing fans sweep back flat as the wings.
-    // The shoulder armour folds away into the body.
-    // `place` is where each part's middle goes (x out to the left, y up, z forward, from the hips).
-    // It is slow on purpose (11 s) so every step reads: he rises and cracks open, then one group at
-    // a time flies clear with its pieces opened up, swings to its new place and locks in with a flash.
-    height: 2.4,
-    duration: 11,
-    burst: 0.9,
-    place: {
-      pelvis: { at: [0, 0, -0.55], turn: [['x', -90], ['y', 180]] },
-      prow: { at: [0, 0.02, 1.25] },
-      thigh: { at: [0.3, -0.06, -1.0], turn: [['x', 90]] },
-      knee: { at: [0.3, -0.06, -1.86], turn: [['x', 90]] },
-      boot: { at: [0.3, 0.0, -2.45], turn: [['x', 90], ['z', 180]] },
-      shoulder: { at: [0.46, -0.08, 0.25], turn: [['x', -90]] },
-      upperarm: { at: [0.48, -0.1, 0.55], turn: [['x', -90]] },
-      forearm: { at: [1.0, -0.2, -1.45], turn: [['x', -90]] },
-      nacelle: { at: [0.3, 0.06, -1.45] },
-      wingdrive: { at: [0.62, 0.0, -0.85], turn: [['x', -80]] },
-      booster: { at: [0.74, 0.17, -1.32], turn: [['x', 90]] },
-    },
-    scale: { helm: 0, hand: 0, pauldron: 0, prow: 1, nacelle: 1 },
-    // the order the parts fly in: the spine turns first, the legs and arms follow, the nose
-    // comes out of the chest, and the wings sweep back last
-    steps: [
-      [0.0, 0.3, ['body']],
-      [0.06, 0.2, ['helm', 'hand']],
-      [0.1, 0.34, ['pelvis', 'abdomen', 'chest', 'core']],
-      [0.26, 0.48, ['thigh', 'knee', 'boot']],
-      [0.36, 0.56, ['shoulder', 'pauldron', 'upperarm', 'forearm']],
-      [0.46, 0.64, ['nacelle']],
-      [0.56, 0.76, ['prow']],
-      [0.6, 0.86, ['booster']],
-      [0.68, 0.94, ['wingdrive', 'blades']],
-    ],
-    params: { fanTop: 34, fanBottom: 50, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1, beast: 0 },
+    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 0, run: 0 },
   },
   drake: {
     label: 'Drake',
-    caption: 'Beast form: a wingless wyvern on all fours, boosters on his shoulders',
+    caption: 'Beast form: a wingless wyvern on all fours, boosters on his back',
     // Kyvern is one letter from wyvern. Karl's pick (design A, 2026-12-14): four legs, a level back,
     // a tall S-neck and the crest head. His arms are the front legs, his legs fold into haunches,
     // his chest slides forward over the spine section so his body is long, the helm folds away and
@@ -150,8 +108,9 @@ export const FORMS = {
       ...pair('shoulder', [-91.9, 0, 0]), ...pair('forearm', [22, 0, 0]), ...pair('hand', [58, 0, 0]),
       ...pair('thigh', [-147.9, 0, 0]), ...pair('knee', [100, 0, 0]), ...pair('boot', [-52, 0, 0]),
     },
-    move: { chest: [0, 0.84, 0], booster: [0.3, -0.12, -0.06] },
-    scale: { helm: 0, spine: 1, neck1: 1, neck2: 1, drakehead: 1, drakejaw: 1, tail1: 1, tail2: 1, tail3: 1 },
+    // the boosters (and the missile racks in them) ride on his back, between his shoulder blades
+    move: { chest: [0, 0.84, 0], booster: DRAKE_BACK },
+    scale: { helm: 0, spine: 1, neck1: 1, neck2: 1, drakehead: 1, drakejaw: 1, drakegun: 1, tail1: 1, tail2: 1, tail3: 1 },
     // he changes in the middle of the kick (Karl: "transforming mid kick"): the body starts to
     // fold while the leg is still out and he is still turning, the neck and head come out on the
     // way down, and the tail whips out as he lands
@@ -160,10 +119,82 @@ export const FORMS = {
       [0.25, 0.48, ['shoulder', 'pauldron', 'upperarm', 'forearm', 'hand']],
       [0.26, 0.36, ['helm']],
       [0.3, 0.5, ['neck1', 'neck2', 'booster']],
-      [0.36, 0.56, ['drakehead', 'drakejaw', 'tail1']],
+      [0.36, 0.56, ['drakehead', 'drakejaw', 'drakegun', 'tail1']],
       [0.44, 0.7, ['tail2', 'tail3']],
     ],
-    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 1 },
+    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 1, run: 0 },
+  },
+  vehicle: {
+    label: 'Fighter jet',
+    caption: 'Vehicle form: he comes apart and rebuilds himself as a fighter jet with ignition boosters',
+    // Every part lets go, flies to its place on the jet and locks in. The spine lies flat with the
+    // chest forward and the reactor on top; the prow comes out of the chest as the nose and canopy;
+    // the legs close up side by side as the twin engines, with the soles as exhausts and the engine
+    // pods' fins as the twin tails; the shoulders and upper arms are the intakes beside the cockpit;
+    // the forearms hang under the wings as missiles; the wing fans sweep back flat as the wings.
+    // The shoulder armour folds away into the body.
+    // `place` is where each part's middle goes (x out to the left, y up, z forward, from the hips).
+    // It is slow on purpose (11 s) so every step reads: he rises and cracks open, then one group at
+    // a time flies clear with its pieces opened up, swings to its new place and locks in with a flash.
+    height: 2.4,
+    duration: 11,
+    burst: 0.9,
+    place: {
+      pelvis: { at: [0, 0, -0.55], turn: [['x', -90], ['y', 180]] },
+      prow: { at: [0, 0.02, 1.25] },
+      thigh: { at: [0.3, -0.06, -1.0], turn: [['x', 90]] },
+      knee: { at: [0.3, -0.06, -1.86], turn: [['x', 90]] },
+      boot: { at: [0.3, 0.0, -2.45], turn: [['x', 90], ['z', 180]] },
+      shoulder: { at: [0.46, -0.08, 0.25], turn: [['x', -90]] },
+      upperarm: { at: [0.48, -0.1, 0.55], turn: [['x', -90]] },
+      forearm: { at: [1.0, -0.2, -1.45], turn: [['x', -90]] },
+      nacelle: { at: [0.3, 0.06, -1.45] },
+      wingdrive: { at: [0.62, 0.0, -0.85], turn: [['x', -80]] },
+      booster: { at: [0.74, 0.17, -1.32], turn: [['x', 90]] },
+    },
+    scale: { helm: 0, hand: 0, pauldron: 0, prow: 1, nacelle: 1 },
+    // the order the parts fly in: the spine turns first, the legs and arms follow, the nose
+    // comes out of the chest, and the wings sweep back last
+    steps: [
+      [0.0, 0.3, ['body']],
+      [0.06, 0.2, ['helm', 'hand']],
+      [0.1, 0.34, ['pelvis', 'abdomen', 'chest', 'core']],
+      [0.26, 0.48, ['thigh', 'knee', 'boot']],
+      [0.36, 0.56, ['shoulder', 'pauldron', 'upperarm', 'forearm']],
+      [0.46, 0.64, ['nacelle']],
+      [0.56, 0.76, ['prow']],
+      [0.6, 0.86, ['booster']],
+      [0.68, 0.94, ['wingdrive', 'blades']],
+    ],
+    params: { fanTop: 34, fanBottom: 50, thrust: 6, wingBeat: 0.05, grid: 0, fly: 1, beast: 0, run: 0 },
+  },
+  // The running form (Karl, 2026-12-15): the Drake flat out at a gallop, laps round the pad, so
+  // you see his body and all four legs working. Same parts and stance as the Drake, a little
+  // longer in the leg and lower in the neck; the gallop itself is the Walker's (motion.js).
+  courser: {
+    label: 'Courser',
+    caption: 'Running form: the Drake flat out at the gallop, laps round the pad',
+    get leap() {
+      return FORMS.drake.leap;
+    },
+    get tilt() {
+      return FORMS.drake.tilt;
+    },
+    height: -0.62,
+    duration: 3.4,
+    get joints() {
+      return { ...FORMS.drake.joints, ...pair('knee', [88, 0, 0]), ...pair('boot', [-44, 0, 0]), neck1: [10, 0, 0], neck2: [-4, 0, 0], drakehead: [-6, 0, 0] };
+    },
+    get move() {
+      return FORMS.drake.move;
+    },
+    get scale() {
+      return FORMS.drake.scale;
+    },
+    get steps() {
+      return FORMS.drake.steps;
+    },
+    params: { fanTop: 24, fanBottom: -76, thrust: 0.15, wingBeat: 0.4, grid: 0, fly: 0, beast: 1, run: 1 },
   },
 };
 
@@ -208,7 +239,7 @@ export function formsForKit(forms, kit, pack = PACKS[PACKS.default]) {
   const out = {};
   for (const [id, f] of Object.entries(forms)) {
     const scale = { ...f.scale };
-    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : id === 'drake' ? 0.6 : pack.scale;
+    if (kit === 'boosters') scale.booster = id === 'vehicle' ? 0.82 : f.params?.beast > 0.5 ? 0.6 : pack.scale;
     else if (id === 'vehicle') scale.booster = 0.82;
     if (kit === 'boosters' || (kit === 'jet' && id === 'vehicle')) scale.wingdrive = 0;
     out[id] = { ...f, scale };
@@ -271,7 +302,7 @@ export const STATES = {
     label: 'Standby', note: 'Powered down, head bowed', pulse: 0.35, level: 0.3, look: 0, sway: 0.2, wings: false, drop: 0.03,
     jet: { note: 'Engines idling, gliding low and slow', speed: 0.32, route: 'glide', thrust: 0.25 },
     drake: {
-      note: 'Lying down, head low, tail curled round, powered down', look: 0, low: 1, curl: 1, drop: 0.5,
+      note: 'Curled up asleep: head tucked round to his flank, tail wrapped round, burner low', look: 0, low: 0.5, curl: 1, drop: 0.62,
       pose: { abdomen: [2, 0, 0], chest: [4, 0, 0], ...DPAIR('thigh', [-16, 0, 0]), ...DPAIR('knee', [34, 0, 0]), ...DPAIR('boot', [-20, 0, 0]), ...DPAIR('shoulder', [-34, 0, 0]), ...DPAIR('forearm', [-62, 0, 0]), ...DPAIR('hand', [52, 0, 0]) },
     },
     pose: { helm: [24, 0, 0], chest: [7, 0, 0], abdomen: [6, 0, 0], shoulder_l: [6, 0, -3], shoulder_r: [6, 0, -3], forearm_l: [-6, 0, 0], forearm_r: [-6, 0, 0] },

@@ -51,6 +51,8 @@ const drake = addDrake(rig, paint.mats); // the Drake form's own neck, head and 
 const winged = kit !== 'boosters';
 if (!winged) Object.assign(METERS.find((x) => x.id === 'span'), { label: 'Booster burn', unit: '%' });
 const sections = [...SECTIONS.filter((s) => winged || s.id !== 'wings'), BOOSTER_SECTION];
+// the beast forms: the Drake and the Courser (the Drake at the gallop)
+const isBeast = (id) => (FORMS[id]?.params?.beast || 0) > 0.5;
 const forms = new Forms(rig, formsForKit(gltf ? blenderForms(FORMS) : FORMS, kit, pack), pick('form', FORMS, 'sentinel'));
 const walker = new Walker(rig, forms);
 const behaviour = new Behaviour(forms);
@@ -88,6 +90,9 @@ let cine = null; // the camera move while he transforms
 let wasBursting = false; // was a full transformation playing last frame
 let kicked = false; // the kick has snapped out (so its sparks fire once)
 let leapWas = 0; // where he was in the Drake's jump last frame (0 before take-off, 1 after landing)
+let runK = 0; // 0..1 how hard the Courser is running his laps
+let runGoal = 0;
+let wasRunning = false;
 let camFree = false; // the user took the camera in the vehicle form: no chase view or camera move until the next form change
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
 // flying on his own: which route he is on, which point he is heading for, and his speed boosts
@@ -185,14 +190,23 @@ const api = {
         const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
         const toHome = Math.atan2(Math.sin(homeAz - az), Math.cos(homeAz - az));
         cine = id === 'vehicle' ? { az, turn: 1.15, el, el2: 0.4, zoom: 1.75 } : { az, turn: toHome, el, el2: homeEl, zoom: 1.6 };
-      } else if (id === 'drake' || forms.from === 'drake') {
+      } else if (isBeast(id) && isBeast(forms.from)) {
+        // Drake to Courser and back: no jump, he just gathers himself up or settles, quickly,
+        // and the camera swings round to his side to watch him run (or back to his front quarter)
+        forms.duration = 1.1;
+        const off = new THREE.Vector3().subVectors(stage.camera.position, stage.controls.target);
+        const az = Math.atan2(off.x, off.z);
+        const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
+        const goal = id === 'courser' ? walker.heading + 1.35 : homeAz + 0.75;
+        cine = { az, turn: Math.atan2(Math.sin(goal - az), Math.cos(goal - az)), el, el2: 0.12, zoom: 1.1 };
+      } else if (isBeast(id) || isBeast(forms.from)) {
         // the leap is filmed, not watched from a tripod: the camera comes in and swings round him
         // as he spins, and ends on the Drake's front quarter (or the robot's front, going back)
         const off = new THREE.Vector3().subVectors(stage.camera.position, stage.controls.target);
         const az = Math.atan2(off.x, off.z);
         const el = Math.asin(Math.min(1, Math.max(-1, off.y / off.length())));
-        const goal = id === 'drake' ? homeAz + 0.75 : homeAz;
-        cine = { az, turn: Math.atan2(Math.sin(goal - az), Math.cos(goal - az)) - (id === 'drake' ? Math.PI * 0.6 : 0), el, el2: id === 'drake' ? 0.12 : homeEl, zoom: 1.38 };
+        const goal = isBeast(id) ? homeAz + 0.75 : homeAz;
+        cine = { az, turn: Math.atan2(Math.sin(goal - az), Math.cos(goal - az)) - (isBeast(id) ? Math.PI * 0.6 : 0), el, el2: isBeast(id) ? 0.12 : homeEl, zoom: 1.38 };
       }
       else if (id !== 'vehicle') stage.view(homeAz, homeEl); // every other form is seen from the front
     }
@@ -314,7 +328,7 @@ function showPart(id) {
 const worn = (p) => forms.cache[forms.current].scale[p.id] > 0.01 && (winged || !/^(wingdrive|blades)_/.test(p.id));
 const kindOf = (p) => p.id.replace(/_[lr]$/, '');
 function tourSteps() {
-  const beast = forms.current === 'drake';
+  const beast = isBeast(forms.current);
   const all = [...rig.parts.values()].filter(worn);
   const kinds = (t) => t.ids || [t.part];
   const listed = new Set(TOUR.flatMap(kinds));
@@ -609,8 +623,8 @@ const ramp = (x, a, b) => {
 function leapNow() {
   const L = FORMS.drake && FORMS.drake.leap;
   if (!L || !forms.busy) return null;
-  const out = forms.current === 'drake' && forms.from !== 'vehicle';
-  const back = forms.from === 'drake' && forms.current !== 'vehicle';
+  const out = isBeast(forms.current) && forms.from !== 'vehicle' && !isBeast(forms.from);
+  const back = isBeast(forms.from) && forms.current !== 'vehicle' && !isBeast(forms.current);
   if (!out && !back) return null;
   const t = forms.t;
   const [a, b] = out ? L.air : L.airBack;
@@ -697,13 +711,31 @@ function tick(real) {
   walker.auto.turn = walker.pilot ? 0 : cruise * Math.max(-1, Math.min(1, steer + jet.weave * Math.sin(time * 0.55) + jet.jink * jink));
   walker.auto.boost = cruise ? jet.boost * (jet.jink ? 0.4 + 0.6 * (Math.sin(time * 0.9) > 0.3) : 1) : 0;
   // as the Drake on Guard he prowls a slow circle round the pad, unless you are looking at his parts
-  const asBeast = forms.current === 'drake';
+  const asBeast = isBeast(forms.current);
   const prowl = asBeast && !forms.busy && !rig.isOpen() && app.section === 'overview' && !app.tourStep && !homing ? behaviour.cur.prowl : 0;
   if (prowl > 0.02 && !walker.pilot) {
     walker.auto.fwd = 0.36 * prowl;
     walker.auto.turn = 0.13 * prowl;
   }
+  // the Courser runs laps round the pad at the gallop, on his own unless you take the controls;
+  // in Standby he slows down and stops to sleep
+  const running = forms.current === 'courser' && !forms.busy && !rig.isOpen() && app.section === 'overview' && !app.tourStep && !homing && !walker.steering && !walker.pilot;
+  runGoal = running && app.state !== 'standby' ? 1 : 0;
+  runK += (runGoal - runK) * (1 - Math.exp(-(runGoal ? 1.5 : 1.4) * dt));
+  if (runK > 0.01) {
+    walker.auto.fwd = Math.max(walker.auto.fwd, runK);
+    walker.auto.boost = runK;
+    // a wide lap: about 13 m across at full speed
+    walker.auto.turn = 0.3 * runK;
+  }
   walker.quad = asBeast && !forms.busy;
+  walker.gallop = forms.current === 'courser' && !forms.busy ? 1 : 0;
+  // the camera runs alongside him, a little ahead of his shoulder, low, so the legs are seen working
+  if (runK > 0.3 && !camFree && !stage.dragging && !forms.busy) {
+    stage.goal = { az: walker.heading + 1.35, el: 0.1 };
+    stage.setZoom(1.15);
+  } else if (runGoal === 0 && wasRunning && !camFree) stage.setZoom(1);
+  wasRunning = runK > 0.3;
   // combat and full throttle: a barrel roll every few seconds
   const rollAt = time % 6.5;
   const barrel = cruise && (jet.jink || jet.roll) && !walker.pilot && rollAt < 1.2 ? (1 - Math.cos((Math.PI * rollAt) / 1.2)) * Math.PI : 0;
@@ -740,6 +772,7 @@ function tick(real) {
   animateDrake(drake, forms, {
     k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway,
     roar: Math.max(act.roar, act.bite * 0.9, behaviour.cur.snarl * 0.5, behaviour.cur.breath * 0.55), lash: behaviour.cur.lash, low: behaviour.cur.low * (1 - act.roar),
+    run: (walker.gal || 0) * walker.gait, stride: walker.phase,
   });
   const leap = leapNow();
   if (leap) {
