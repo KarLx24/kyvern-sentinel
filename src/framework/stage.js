@@ -429,7 +429,8 @@ export class Stage {
     if (focus) {
       const d = this._d || (this._d = new THREE.Vector3());
       d.copy(focus).sub(c.target);
-      d.multiplyScalar(1 - Math.exp(-6 * dt));
+      // `follow` is how tightly: the page raises it when he runs, so he stays in the frame
+      d.multiplyScalar(1 - Math.exp(-(this.follow || 6) * dt));
       c.target.add(d);
       this.camera.position.add(d);
       this.key.position.copy(c.target).add(this.keyOffset);

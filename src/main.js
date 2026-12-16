@@ -644,8 +644,14 @@ function leapNow() {
 const audio = buildAudio({ app, forms, walker, behaviour, paint, effects, hud, query, manual });
 api.sound = audio;
 actor.audio = audio;
+// The time step is averaged over the last few frames. A browser's frame times jitter by a few
+// milliseconds even at a steady rate, and stepping the motion by the raw number shows as a faint
+// stutter in anything moving fast. A real pause (a hitch, a hidden tab) is taken as it is.
+let frameDt = 1 / 60;
 function frame() {
-  tick(Math.min(0.05, clock.getDelta()));
+  const raw = Math.min(0.05, clock.getDelta());
+  frameDt = Math.abs(raw - frameDt) > 0.012 ? raw : frameDt + (raw - frameDt) * 0.2;
+  tick(frameDt);
   if (!manual) requestAnimationFrame(frame);
 }
 function tick(real) {
@@ -726,15 +732,19 @@ function tick(real) {
   if (runK > 0.01) {
     walker.auto.fwd = Math.max(walker.auto.fwd, runK);
     walker.auto.boost = runK;
-    // a wide lap: about 13 m across at full speed
-    walker.auto.turn = 0.3 * runK;
+    // a wide lap, about 21 m across at full speed: inside the walker's range, and wide enough
+    // that he is running, not circling
+    walker.auto.turn = 0.5 * runK;
   }
   walker.quad = asBeast && !forms.busy;
   walker.gallop = forms.current === 'courser' && !forms.busy ? 1 : 0;
   // the camera runs alongside him, a little ahead of his shoulder, low, so the legs are seen working
   if (runK > 0.3 && !camFree && !stage.dragging && !forms.busy) {
-    stage.goal = { az: walker.heading + 1.35, el: 0.1 };
-    stage.setZoom(1.15);
+    // on an upright phone his length does not fit side on: the camera comes round in front of his
+    // shoulder and stands back, so all of him stays in the picture
+    const tall = stage.camera.aspect < 0.8;
+    stage.goal = { az: walker.heading + (tall ? 0.7 : 1.35), el: tall ? 0.16 : 0.1 };
+    stage.setZoom(tall ? 1 : 1.15);
   } else if (runGoal === 0 && wasRunning && !camFree) stage.setZoom(1);
   wasRunning = runK > 0.3;
   // combat and full throttle: a barrel roll every few seconds
@@ -878,6 +888,9 @@ function tick(real) {
   // a full teardown is taller and wider than the robot, so the camera gives it room.
   // Opening a single part or section never moves the camera.
   stage.reach = 1 + 0.55 * Math.min(1, rig.lift / 1.1) * (app.section === 'teardown' || app.tourStep ? 1 : 0);
+  // on foot the camera keeps closer the faster he goes (at a gallop a loose follow leaves him half
+  // out of the picture); in the air it trails him, which is what makes the jet look fast
+  stage.follow = flying ? 6 : 6 + 2.2 * Math.abs(walker.speed);
   stage.update(real, focus);
 
   // the line under the data plate
