@@ -1,5 +1,6 @@
 // Kyvern Sentinel: wires the framework (stage, rig, paint, forms, motion, tour, HUD)
 // to the Sentinel model and config, and exposes window.sentinel so Kyvern can drive him.
+import { buildForge } from './sentinel/forge.js';
 import * as THREE from 'three';
 import { Stage } from './framework/stage.js';
 import { Rig } from './framework/rig.js';
@@ -35,7 +36,10 @@ const METERS = [
 ];
 
 const canvas = document.getElementById('gl');
-const stage = new Stage(canvas, { theme: { backdrop: new URLSearchParams(location.search).get('scene') === 'city' ? 'city' : 'studio' } });
+// `?scene=studio` is the bare studio, `?scene=city` the old skyline; otherwise he stands in the Forge Bay
+const scene = query.get('scene') || 'forge';
+const stage = new Stage(canvas, { theme: { backdrop: scene === 'city' ? 'city' : 'studio' } });
+const forge = scene === 'forge' ? buildForge(stage) : null;
 const rig = new Rig();
 const firstLine = LINES.some((l) => l.id === query.get('line')) ? query.get('line') : LINES[0].id;
 const paint = new Paint(ROLES, LINES, firstLine);
@@ -933,6 +937,7 @@ function tick(real) {
   // out of the picture); in the air it trails him, which is what makes the jet look fast
   stage.follow = flying ? 6 : 6 + 2.2 * Math.abs(walker.speed);
   stage.update(real, focus);
+  forge?.update(time, p.fly || 0);
   // his shadows on the floor, from where his trunk and feet are this frame
   const trunk = rig.get('pelvis').pivot.getWorldPosition(shade.a);
   const fore = rig.get('chest').pivot.getWorldPosition(shade.b);
