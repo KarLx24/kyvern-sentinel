@@ -81,6 +81,25 @@ export class Part {
   }
 }
 
+// Ease `obj[key]` toward `goal` like a weight on a damped spring: it starts moving gently, glides,
+// and settles without a bounce. (A plain exponential ease starts at full speed, which reads as a
+// jerk when twenty parts do it together.) Returns the new speed.
+function spring(obj, key, v, goal, rate, dt) {
+  let x = obj[key];
+  for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 120) {
+    const h = Math.min(left, 1 / 120);
+    v += (rate * rate * (goal - x) - 2 * rate * v) * h;
+    x += v * h;
+  }
+  // close enough: land exactly, so a closed part is truly closed
+  if (Math.abs(goal - x) < 2e-4 && Math.abs(v) < 2e-3) {
+    x = goal;
+    v = 0;
+  }
+  obj[key] = Math.max(0, x);
+  return v;
+}
+
 export class Rig {
   constructor() {
     this.root = new THREE.Group(); // where the robot stands on the floor
@@ -154,7 +173,10 @@ export class Rig {
 
   // Every part apart. level 2 also spreads the pieces inside each part.
   teardown(level = 1) {
+    // the parts leave one after another, a beat apart, instead of all jumping at once
+    let i = 0;
     for (const p of this.parts.values()) {
+      if (p.sepTarget < 1) p.wait = i++ * 0.016;
       p.sepTarget = 1;
       p.subTarget = level > 1 ? 1 : 0;
     }
@@ -176,8 +198,13 @@ export class Rig {
     const pulseSub = this._pulseSub || 0;
     let lowest = 0;
     for (const p of this.parts.values()) {
-      p.sep = damp(p.sep, p.sepTarget, 5.5, dt);
-      p.sub = damp(p.sub, p.subTarget, 6.5, dt);
+      // a part waiting its turn in a teardown stays where it is
+      if (p.wait > 0 && p.sepTarget > 0) p.wait -= dt;
+      else {
+        p.wait = 0;
+        p.sepV = spring(p, 'sep', p.sepV || 0, p.sepTarget, 7.5, dt);
+      }
+      p.subV = spring(p, 'sub', p.subV || 0, p.subTarget, 8.5, dt);
       const k = Math.max(p.sep, pulse, p.formBurst) * this.spread;
       p.pivot.position.copy(p.home).add(p.offset).add(p.formOffset);
       p.shift.position.copy(p.explode).multiplyScalar(k);

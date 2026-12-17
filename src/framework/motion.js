@@ -226,6 +226,11 @@ export class Behaviour {
     const cur = this.cur;
     for (const k of Object.keys(cur)) cur[k] = damp(cur[k], state[k] ?? NUM[k], k === 'beat' || k === 'flare' ? 2.2 : 4, dt);
     this.surge = damp(this.surge, 0, 1.4, dt);
+    // `still` (set by the page, 0..1): he holds still while he is taken apart, so the names wired
+    // to his parts have steady things to point at
+    this.hold = damp(this.hold || 0, this.still || 0, 4, dt);
+    const quiet = 1 - 0.92 * this.hold;
+    const sway = cur.sway * quiet;
 
     // the state's pose eases in and out joint by joint; `calm` (flying) switches it off
     const f = this.forms;
@@ -242,18 +247,18 @@ export class Behaviour {
     const ty = away ? Math.sin(t * 0.23 + 1) * 0.3 : this.pointer.y;
     this.look.x = damp(this.look.x, tx, 3.5, dt);
     this.look.y = damp(this.look.y, ty, 3.5, dt);
-    const w = cur.look * calm;
+    const w = cur.look * calm * quiet;
     // scanning: the head sweeps slowly from side to side and the chest follows a little
-    this.sweep = Math.sin(t * 0.9) * cur.scan * calm;
+    this.sweep = Math.sin(t * 0.9) * cur.scan * calm * quiet;
     this.voice = cur.talk * (0.5 + 0.5 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1) + 0.25 * Math.sin(t * 17));
     f.nudge('helm', this.look.y * 0.22 * w + this.voice * 0.03 + cur.scan * calm * 0.06, this.look.x * 0.5 * w + this.sweep * 0.95, (cur.tiltHead * Math.PI) / 180);
     const yc = this.look.x * 0.08 * w + this.sweep * 0.16;
     const ya = this.look.x * 0.05 * w + this.sweep * 0.08;
-    f.nudge('chest', Math.sin(t * 1.25) * 0.012 * cur.sway, beast ? 0 : yc, beast ? -yc * 0.4 : 0);
-    f.nudge('abdomen', (cur.lean * Math.PI) / 180 + Math.sin(t * 1.25 + 0.6) * 0.008 * cur.sway, beast ? 0 : ya, beast ? -ya * 0.4 : 0);
+    f.nudge('chest', Math.sin(t * 1.25) * 0.012 * sway, beast ? 0 : yc, beast ? -yc * 0.4 : 0);
+    f.nudge('abdomen', (cur.lean * Math.PI) / 180 + Math.sin(t * 1.25 + 0.6) * 0.008 * sway, beast ? 0 : ya, beast ? -ya * 0.4 : 0);
     for (const side of ['l', 'r']) {
-      f.nudge(`shoulder_${side}`, 0, 0, Math.sin(t * 1.25 + 0.4) * 0.014 * cur.sway);
-      f.nudge(`wingdrive_${side}`, 0, 0, Math.sin(t * 0.8) * 0.012 * cur.sway);
+      f.nudge(`shoulder_${side}`, 0, 0, Math.sin(t * 1.25 + 0.4) * 0.014 * sway);
+      f.nudge(`wingdrive_${side}`, 0, 0, Math.sin(t * 0.8) * 0.012 * sway);
     }
     // light levels the model reads
     this.core = cur.level * (0.82 + 0.18 * Math.sin(t * cur.pulse * 2)) + this.voice * 0.5 + this.surge * 1.6;
