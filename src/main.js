@@ -103,6 +103,9 @@ let runGoal = 0;
 let wasRunning = false;
 const runCam = { az: null, el: null, own: null }; // the view the user chose while he runs (null: the page's own)
 let camFree = false; // the user took the camera in the vehicle form: no chase view or camera move until the next form change
+// the user drove him on foot (Sentinel or Drake): the camera rides behind him, as the jet's chase
+// view does when you fly it, until H, a double-click with the camera in place, or a form change
+let drive = false;
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
 // flying on his own: which route he is on, which point he is heading for, and his speed boosts
 const pilot = { route: null, leg: 0, turning: false, sinceBurst: 9, pending: -1, shift: false };
@@ -175,6 +178,7 @@ const api = {
     if (tour.active) tourStop(); // he is put back together before he changes
     if (forms.set(id)) {
       camFree = false;
+      drive = false;
       runCam.az = runCam.el = runCam.own = null;
       rig.closeAll();
       setOpen('overview', null);
@@ -468,12 +472,20 @@ canvas.addEventListener('pointerleave', () => (hovered = null));
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'KeyH' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   walker.pilot = false;
-  camFree = false;
   pilot.route = null;
+  if (drive) {
+    drive = false;
+    if (!camFree) stage.home(); // on foot H gives the view back: the front of him
+  }
+  camFree = false;
 });
 // in the vehicle form a double-click (or double tap) hands the camera back to the chase view
 function lookHome() {
-  if (forms.current === 'vehicle' && camFree) camFree = false;
+  if ((forms.current === 'vehicle' || drive) && camFree) camFree = false; // back to the chase view
+  else if (drive) {
+    drive = false; // already behind him: hand the view back to the front
+    stage.home();
+  }
   else if (forms.current === 'courser') {
     runCam.az = runCam.el = runCam.own = null; // back to the running camera, at its own distance
     stage._zooming = true;
@@ -484,7 +496,7 @@ function lookHome() {
 canvas.addEventListener('dblclick', () => performance.now() - lastTouch > 700 && lookHome());
 // dragging or zooming while he transforms or flies frees the camera, so you can look round him
 const takeCamera = () => {
-  if (forms.current === 'vehicle' || forms.busy) camFree = true;
+  if (forms.current === 'vehicle' || forms.busy || drive) camFree = true;
   else if (forms.current === 'courser') runCam.own = true;
 };
 stage.controls.addEventListener('start', takeCamera);
@@ -872,6 +884,11 @@ function tick(real) {
     walker.heading += (turns - walker.heading) * k;
     if (Math.hypot(rig.root.position.x, rig.root.position.z) < 0.01 && Math.abs(turns - walker.heading) < 0.01 && !forms.busy) homing = false;
   }
+  // on foot, the same chase view as the jet flown by hand: once you walk him with W/A/S/D (as the
+  // Sentinel or the Drake) the camera swings in behind him and stays there as he turns
+  if (walker.steering && !flying && !forms.busy && (forms.current === 'sentinel' || forms.current === 'drake')) drive = true;
+  const chaseOnFoot = drive && !flying && !forms.busy && !rig.isOpen() && !app.tourStep && app.section === 'overview';
+  if (chaseOnFoot && !camFree && !stage.dragging) stage.goal = { az: walker.heading + Math.PI, el: asBeast ? 0.24 : 0.18 };
   // chase view while he cruises: behind and above, so the ground and air rush past him
   if (cruise && !camFree && !stage.dragging) {
     // flown by hand the camera sits straight behind him, so you can see where you are going
@@ -1042,6 +1059,8 @@ function tick(real) {
     else if (flying && walker.pilot) caption = [walker.kick > 0.3 ? 'Speed boost' : walker.boost > 0.3 ? 'Turbo' : 'Flying', 'W/S speed · A/D turn · E/Q climb and dive · Shift boost · H hands him back the controls'];
     else if (walker.steering) caption = [walker.boost > 0.3 ? 'Sprinting' : 'Walking', 'Under your control · Shift for the turbo boosters'];
     else if (homing && flying) caption = ['Returning', 'Flying back to the pad'];
+    else if (chaseOnFoot && camFree) caption = [`${FORMS[forms.current].label} form`, 'Free camera: drag to look round him · double-click for the chase view'];
+    else if (chaseOnFoot) caption = [`${FORMS[forms.current].label} form`, 'Chase view · W/A/S/D to walk him · Shift boost · double-click or H for the front view'];
     else if (cruise && camFree) caption = [`${FORMS[forms.current].label} form`, 'Free camera: drag to look round him · double-click for the chase view'];
     else caption = [`${FORMS[forms.current].label} form`, flying ? `${st.label}: ${jet.note.toLowerCase()} · W/A/S/D to take the controls` : `${FORMS[forms.current].caption} · ${st.label}: ${((asBeast && st.drake?.note) || st.note).toLowerCase()}`];
   }
