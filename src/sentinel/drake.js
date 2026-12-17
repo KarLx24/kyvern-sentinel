@@ -36,7 +36,7 @@ function segment(m, len, [w0, d0], [w1, d1], shell, finH = 0.16) {
 export function addDrake(rig, m) {
   // the Blender model brings its own (tools/drake_build.py): a spine section, a two-joint neck,
   // the crest head with its jaw on a joint of its own, and a three-joint tail
-  if (rig.get('neck1')) return { jawPart: 'drakejaw', head: rig.get('drakehead'), tails: [1, 2, 3].map((i) => rig.get(`tail${i}`)) };
+  if (rig.get('neck1')) return { jawPart: 'drakejaw', head: rig.get('drakehead'), gun: rig.get('drakegun'), tails: [1, 2, 3].map((i) => rig.get(`tail${i}`)) };
   rig.root.updateMatrixWorld(true);
   const at = new THREE.Matrix4();
   // a new part whose hinge sits at a point in the robot's own space, as he stands at rest
@@ -143,11 +143,25 @@ export function addDrake(rig, m) {
 //   lash   0..1 the tail swings wide (combat)    low    0..1 head held down (standby, stalking)
 //   run    0..1 galloping: neck reaches forward, the tail streams out behind as a counterweight
 //   stride the gait's phase (radians), so the neck and tail move with the gallop
-export function animateDrake(drake, forms, { k, time, look, sweep, burn, gait, sway, roar = 0, lash = 0, low = 0, run = 0, stride = 0 }) {
+//   gun    0..1 the mouth gun out (Onslaught): the jaw opens to a set gape and the gun drops into it
+export function animateDrake(drake, forms, { k, time, look, sweep, burn, gait, sway, roar = 0, lash = 0, low = 0, run = 0, stride = 0, gun = 0 }) {
   if (!drake) return;
-  const open = 0.05 + 0.04 * Math.sin(time * 1.3) + 0.42 * burn + 0.6 * roar;
+  let open = 0.05 + 0.04 * Math.sin(time * 1.3) + 0.42 * burn + 0.6 * roar;
+  open += (GUN.gape + 0.03 * Math.sin(time * 2.1) - open) * gun; // a steady gape, wide enough to show the gun
   if (drake.jawPart) forms.nudge(drake.jawPart, k * open, 0, 0);
   else drake.jaw.rotation.x = k * open;
+  // The gun (Karl: literally inside his mouth, not on the snout). It lies folded in the skull, and
+  // when it comes out it tips down by half the jaw's angle and drops into the gap, so it sits in
+  // the middle of the open mouth, between the upper teeth and the lower jaw, and slides forward
+  // to just behind the front teeth.
+  if (drake.gun) {
+    const half = (k * open * gun) / 2;
+    forms.nudge('drakegun', half, 0, 0);
+    const c = Math.cos(half), s = Math.sin(half);
+    const fwd = GUN.slide * gun, down = GUN.drop * gun;
+    // forward is +y and down (toward the jaw) is +z in the head's frame, both turned by `half`
+    drake.gun.offset.set(0, fwd * c - down * s, fwd * s + down * c);
+  }
   if (k < 0.01) return;
   const breath = Math.sin(time * 1.25);
   const calm = 1 - run;
@@ -425,7 +439,7 @@ export class DrakeActor {
     const fireC = fl ? fl.body : glowC;
     if (gun) {
       // the gun's own forward line in the head's frame is the head's: the measure's `dir`
-      gun.offset.copy(GUN.axis).normalize().multiplyScalar(GUN.slide * this.gunOut);
+      // animateDrake seats it in the mouth (see GUN); this frame's fire comes from where it is
       gun.pivot.updateWorldMatrix(true, false);
       this.gunAt.copy(GUN.muzzle).applyMatrix4(gun.pivot.matrixWorld);
       this.aim.copy(GUN.axis).transformDirection(gun.pivot.matrixWorld); // the fire goes where the barrel points
@@ -534,9 +548,10 @@ export class DrakeActor {
 // the tail burner's axis in the last tail joint's frame, and the mouth gun's slide and muzzle in
 // its own frame (glTF axes, from tools/drake_build.py)
 const BURNER = { dir: new THREE.Vector3(0.301, -0.89, -0.343) };
-// The gun stays inside his mouth (Karl: fire from inside the mouth, not on the snout): it only
-// slides up between his jaws, behind the teeth, so the fire pours out of his open mouth.
-const GUN = { axis: new THREE.Vector3(0, 0.611, 0.109), muzzle: new THREE.Vector3(0, 0.611, 0.109), slide: 0.16 };
+// The mouth gun, in its own frame: the barrel's line and its muzzle. In Onslaught the jaw opens to
+// `gape` (radians), and the gun tips down by half of that, drops `drop` toward the jaw and slides
+// `slide` forward, in head units, so it sits in the open mouth behind the front teeth.
+const GUN = { axis: new THREE.Vector3(0, 0.611, 0.109), muzzle: new THREE.Vector3(0, 0.611, 0.109), gape: 0.62, drop: 0.22, slide: 0.18 };
 const COIL = { neck: [-0.55, -0.7, -0.55], tail: [0.45, 0.6, 0.7] };
 const DUST = new THREE.Color('#6b6f78');
 const HOT = new THREE.Color('#f4fbff');

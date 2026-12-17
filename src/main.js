@@ -783,7 +783,7 @@ function tick(real) {
   animateDrake(drake, forms, {
     k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway,
     roar: Math.max(act.roar, act.bite * 0.9, behaviour.cur.snarl * 0.5, behaviour.cur.breath * 0.75), lash: behaviour.cur.lash, low: behaviour.cur.low * (1 - act.roar),
-    run: (walker.gal || 0) * walker.gait, stride: walker.phase,
+    run: (walker.gal || 0) * walker.gait, stride: walker.phase, gun: actor.gunOut,
   });
   const leap = leapNow();
   if (leap) {
