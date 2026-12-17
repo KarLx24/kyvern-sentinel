@@ -29,7 +29,7 @@ npm test         # checks the parts tree, teardown, forms, wings and tour
 
 It has to be served (not opened as a file) because it uses JavaScript modules. three.js is included in `vendor/`, so it works offline.
 
-Address options: `?line=vanguard`, `?form=vehicle` (or `drake`), `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?compact=0` (draw every small mesh on its own, the slow way, to compare), `?kit=wings|jet|boosters` (how the wings and the ignition boosters share the model, see `KITS` in `src/sentinel/config.js`), `?sound=0` (no sound; the `?hud=0` robot is silent unless `?sound=1`).
+Address options: `?line=vanguard`, `?form=vehicle` (or `drake`), `?state=combat`, `?wings=folded`, `?hud=0` (robot only, for the side screen), `?quality=1|2|3`, `?compact=0` (draw every small mesh on its own, the slow way, to compare), `?kit=wings|jet|boosters` (how the wings and the ignition boosters share the model, see `KITS` in `src/sentinel/config.js`), `?sound=0` (no sound; the `?hud=0` robot is silent unless `?sound=1`). `?side=1` is the side screen: no menus, nothing behind him (the page under the frame shows through, only his shadow stays), one fixed wide view for a low strip, and he runs his own show on a loop (walks, changes to the Drake and prowls, gallops as the Courser, takes himself apart and rebuilds); the show is `SIDE.plan` in `src/main.js`. Use it with `&sound=0`.
 
 ## Driving him from Kyvern
 

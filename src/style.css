@@ -339,3 +339,8 @@ html, body { overscroll-behavior: none; }
   .partcard.tour .note { display: none; }
   .stepnav button { padding: 8px 4px; }
 }
+
+/* the side screen (?side=1): only him, on a see-through page */
+html.side, html.side body { background: transparent; }
+html.side #hud { display: none; }
+html.side #gl { cursor: default; pointer-events: none; }
