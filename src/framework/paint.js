@@ -58,6 +58,11 @@ export class Paint {
     const wear = mat.userData.wear || 0;
     const fin = mat.userData.finish || { flake: 0, brush: 0, cast: 0, pearl: 0 };
     const f2 = (v) => v.toFixed(3);
+    // The shader text below is written with this material's own finish and wear in it. three.js
+    // tells shaders apart by this function's source, which is the same for every role, so without
+    // a key of its own a role is drawn with the first compiled role's finish (bronze got the
+    // frame's cast grain, which showed as blotches on mirror-smooth discs).
+    mat.customProgramCacheKey = () => `paint:${JSON.stringify(fin)}:${wear}`;
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, shared, to);
       shader.vertexShader = shader.vertexShader
@@ -173,7 +178,7 @@ export class Paint {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-          roughnessFactor = clamp(roughnessFactor + (wGrime - 0.5) * 0.4 * ${wear.toFixed(2)} - wBare * 0.2 + cCut * 0.45 + (wNoise(vRest * 46.0) - 0.5) * 0.07, 0.08, 1.0);`,
+          roughnessFactor = clamp(roughnessFactor + (wGrime - 0.5) * 0.4 * ${wear.toFixed(2)} - wBare * 0.2 + cCut * 0.45 + (wNoise(vRest * 46.0) - 0.5) * 0.015 + (wNoise(vRest * 380.0) - 0.5) * 0.06 * hFade(380.0), 0.08, 1.0); // the sheen varies at the scale of a millimetre: broader than that it shows as blotches in a mirror finish`,
         )
         .replace(
           '#include <emissivemap_fragment>',
