@@ -1,5 +1,6 @@
 // Kyvern Sentinel: wires the framework (stage, rig, paint, forms, motion, tour, HUD)
 // to the Sentinel model and config, and exposes window.sentinel so Kyvern can drive him.
+import { buildForge } from './sentinel/forge.js';
 import * as THREE from 'three';
 import { Stage } from './framework/stage.js';
 import { Rig } from './framework/rig.js';
@@ -39,7 +40,10 @@ const canvas = document.getElementById('gl');
 // a fixed wide view, and he puts on his own show (see sideDirector)
 const side = query.get('side') === '1';
 if (side) document.documentElement.classList.add('side');
-const stage = new Stage(canvas, { clear: side, theme: { backdrop: new URLSearchParams(location.search).get('scene') === 'city' ? 'city' : 'studio' } });
+// `?scene=studio` is the bare studio, `?scene=city` the old skyline; otherwise he stands in the Forge Bay
+const scene = side ? 'studio' : query.get('scene') || 'forge';
+const stage = new Stage(canvas, { clear: side, theme: { backdrop: scene === 'city' ? 'city' : 'studio' } });
+const forge = scene === 'forge' ? buildForge(stage) : null;
 const rig = new Rig();
 const firstLine = LINES.some((l) => l.id === query.get('line')) ? query.get('line') : LINES[0].id;
 const paint = new Paint(ROLES, LINES, firstLine);
@@ -97,6 +101,7 @@ let leapWas = 0; // where he was in the Drake's jump last frame (0 before take-o
 let runK = 0; // 0..1 how hard the Courser is running his laps
 let runGoal = 0;
 let wasRunning = false;
+const runCam = { az: null, el: null, own: null }; // the view the user chose while he runs (null: the page's own)
 let camFree = false; // the user took the camera in the vehicle form: no chase view or camera move until the next form change
 let wing = 0; // 0 folded away, 1 spread. Starts folded so he opens them as the page loads.
 // flying on his own: which route he is on, which point he is heading for, and his speed boosts
@@ -170,6 +175,7 @@ const api = {
     if (tour.active) tourStop(); // he is put back together before he changes
     if (forms.set(id)) {
       camFree = false;
+      runCam.az = runCam.el = runCam.own = null;
       rig.closeAll();
       setOpen('overview', null);
       behaviour.surge = 1;
@@ -468,6 +474,10 @@ window.addEventListener('keydown', (e) => {
 // in the vehicle form a double-click (or double tap) hands the camera back to the chase view
 function lookHome() {
   if (forms.current === 'vehicle' && camFree) camFree = false;
+  else if (forms.current === 'courser') {
+    runCam.az = runCam.el = runCam.own = null; // back to the running camera, at its own distance
+    stage._zooming = true;
+  }
   else stage.home();
 }
 // a double tap is handled above; some phones also send a dblclick for it, which must not count twice
@@ -475,8 +485,19 @@ canvas.addEventListener('dblclick', () => performance.now() - lastTouch > 700 &&
 // dragging or zooming while he transforms or flies frees the camera, so you can look round him
 const takeCamera = () => {
   if (forms.current === 'vehicle' || forms.busy) camFree = true;
+  else if (forms.current === 'courser') runCam.own = true;
 };
 stage.controls.addEventListener('start', takeCamera);
+// While he runs, the camera follows at an angle measured from the way he is heading. Letting go of
+// a drag makes the angle you left it at the new one, so the view you chose travels with him.
+stage.controls.addEventListener('end', () => {
+  if (forms.current !== 'courser' || forms.busy) return;
+  const off = tmp.copy(stage.camera.position).sub(stage.controls.target);
+  // the camera eases after him, so on a curve it trails the angle it is given by a fixed amount
+  // (his turn rate over the easing rate, 3): add that back, or every touch would slip the view round
+  runCam.az = Math.atan2(off.x, off.z) - walker.heading + (walker.turn * 1.7) / 3;
+  runCam.el = Math.asin(Math.max(-1, Math.min(1, off.y / (off.length() || 1))));
+});
 canvas.addEventListener('wheel', takeCamera, { passive: true });
 
 // ---- labels -----------------------------------------------------------------------------
@@ -491,6 +512,7 @@ const scr = { x: 0, y: 0, visible: false };
 // Each label is tied to its part: a dot sits on the part's own metal and a leader line runs
 // out to the name. Names are pushed apart so two never sit on top of each other.
 const meshCache = new Map();
+const pins = new Map(); // label key -> { mesh, seen }: the piece its wire ends on
 function anchor(key, objects, out) {
   let list = meshCache.get(key);
   if (!list) {
@@ -499,25 +521,34 @@ function anchor(key, objects, out) {
     for (const m of list) if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     meshCache.set(key, list);
   }
-  box.makeEmpty();
-  for (const o of objects) box.expandByObject(o);
-  box.getCenter(out);
-  // the centre of a part can be empty air (a ring, a fan of blades): snap to its nearest piece of metal
-  let best = Infinity;
-  for (const m of list) {
-    const c = tmp2.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrixWorld);
-    const d = c.distanceToSquared(out);
-    if (d < best) {
-      best = d;
-      tmp3.copy(c);
+  // The wire ends on one piece of the part, chosen once and kept while the name is showing. (It
+  // used to be re-chosen every frame as the piece nearest the part's middle; when two pieces were
+  // about as near, the wire's end jumped between them.)
+  let pin = pins.get(key);
+  if (!pin || pin.seen < labelClock - 1) {
+    box.makeEmpty();
+    for (const o of objects) box.expandByObject(o);
+    box.getCenter(out);
+    // the centre of a part can be empty air (a ring, a fan of blades): take its nearest piece of metal
+    let best = Infinity;
+    let mesh = null;
+    for (const m of list) {
+      const d = tmp2.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrixWorld).distanceToSquared(out);
+      if (d < best) {
+        best = d;
+        mesh = m;
+      }
     }
+    pins.set(key, (pin = { mesh }));
   }
-  return list.length ? out.copy(tmp3) : out;
+  pin.seen = labelClock;
+  return pin.mesh ? out.copy(pin.mesh.geometry.boundingSphere.center).applyMatrix4(pin.mesh.matrixWorld) : out;
 }
 const tmp2 = new THREE.Vector3();
 const tmp3 = new THREE.Vector3();
 // Labels keep their side and glide to their slot, so they never jump or swap while parts move.
 const slots = new Map(); // label key -> { dir, ly }
+const colAt = { '-1': null, 1: null }; // where each side's column of names stands
 let labelClock = 0;
 function labels(dt) {
   const out = [];
@@ -531,8 +562,8 @@ function labels(dt) {
     if (!p.pivot.visible) continue; // folded away in this form (the jet's nose and engine pods while he stands)
     // the pieces of a part are only named when that one part is open, never in a full teardown
     if (p === app.openPart && p.sub > 0.05) {
-      for (const s of p.subs) push(`${p.id}/${s.name}`, s.name, anchor(s, [s.object], tmp), true, Math.min(1, p.sub * 1.4));
-    } else if (p.sep > 0.25 && p.sepTarget > 0 && !(app.openPart && p.subTarget > 0)) push(p.id, p.label, anchor(p, p.subs.map((s) => s.object), tmp), false, Math.min(1, (p.sep - 0.25) * 2));
+      for (const s of p.subs) push(`${p.id}/${s.name}`, s.name, anchor(`${p.id}/${s.name}`, [s.object], tmp), true, Math.min(1, p.sub * 1.4));
+    } else if (p.sep > 0.25 && p.sepTarget > 0 && !(app.openPart && p.subTarget > 0)) push(p.id, p.label, anchor(p.id, p.subs.map((s) => s.object), tmp), false, Math.min(1, (p.sep - 0.25) * 2));
   }
   labelClock++;
   if (out.length) {
@@ -550,12 +581,22 @@ function labels(dt) {
     const top = wide ? 150 : 90;
     const bottom = H - (parseFloat(getComputedStyle(hud.root).getPropertyValue('--dock-h')) || 60) - 70;
     for (const dir of [-1, 1]) {
-      const side = out.filter((it) => it.dir === dir).sort((a, b) => a.ay - b.ay);
-      if (!side.length) continue;
+      // Names keep the order they have. Two parts at about the same height used to trade places
+      // from one frame to the next, and their wires crossed and uncrossed; now a pair only swaps
+      // once one is clearly below the other.
+      const side = out.filter((it) => it.dir === dir).sort((a, b) => (a.slot.ly ?? a.ay) - (b.slot.ly ?? b.ay));
+      if (!side.length) {
+        colAt[dir] = null;
+        continue;
+      }
+      for (let pass = 0; pass < 3; pass++) for (let i = 0; i + 1 < side.length; i++) if (side[i].ay > side[i + 1].ay + 26) [side[i], side[i + 1]] = [side[i + 1], side[i]];
       // one straight column of names per side, just outside the outermost part on that side
       const edge = dir < 0 ? Math.min(...side.map((it) => it.ax)) : Math.max(...side.map((it) => it.ax));
       const margin = wide ? 330 : Math.min(124, W * 0.3); // room for the longest name on a phone
-      const col = Math.max(margin, Math.min(W - margin, edge + dir * 56));
+      // the column stays put unless the parts have moved well away from it
+      const colWant = Math.max(margin, Math.min(W - margin, edge + dir * 56));
+      if (colAt[dir] == null || Math.abs(colWant - colAt[dir]) > 14) colAt[dir] = colWant;
+      const col = colAt[dir];
       const gap = Math.min(22, Math.max(15, (bottom - top) / side.length));
       let last = -Infinity;
       for (const it of side) {
@@ -567,8 +608,10 @@ function labels(dt) {
       const lift = Math.max(0, top - (side[0].ty + shift));
       for (const it of side) {
         const want = it.ty + shift + lift;
-        it.slot.ly = it.slot.ly == null ? want : it.slot.ly + (want - it.slot.ly) * (1 - Math.exp(-10 * dt));
-        it.slot.lx = it.slot.lx == null ? col : it.slot.lx + (col - it.slot.lx) * (1 - Math.exp(-10 * dt));
+        // a name glides to its place, and ignores a wobble of a pixel or two
+        if (it.slot.ly == null) it.slot.ly = want;
+        else if (Math.abs(want - it.slot.ly) > 1.5) it.slot.ly += (want - it.slot.ly) * (1 - Math.exp(-7 * dt));
+        it.slot.lx = it.slot.lx == null ? col : it.slot.lx + (col - it.slot.lx) * (1 - Math.exp(-7 * dt));
         it.ly = it.slot.ly;
         it.lx = it.slot.lx;
       }
@@ -610,6 +653,7 @@ function telemetry(dt) {
 // ---- frame -----------------------------------------------------------------------------
 const clock = new THREE.Clock();
 const focus = new THREE.Vector3();
+const shade = { a: new THREE.Vector3(), b: new THREE.Vector3(), ids: ['boot_l', 'boot_r', 'hand_l', 'hand_r'], feet: [0, 1, 2, 3].map(() => new THREE.Vector3()) };
 const wingNow = { top: 0, bottom: 0 };
 const bankQ = new THREE.Quaternion();
 const lockBox = new THREE.Box3();
@@ -812,8 +856,9 @@ function tick(real) {
     // on an upright phone his length does not fit side on: the camera comes round in front of his
     // shoulder and stands back, so all of him stays in the picture
     const tall = stage.camera.aspect < 0.8;
-    stage.goal = { az: walker.heading + (tall ? 0.7 : 1.35), el: tall ? 0.16 : 0.1 };
-    stage.setZoom(tall ? 1 : 1.15);
+    // drag or zoom while he runs and the camera keeps the view you chose, still following him
+    stage.goal = { az: walker.heading + (runCam.az ?? (tall ? 0.7 : 1.35)), el: runCam.el ?? (tall ? 0.16 : 0.1) };
+    if (!runCam.own) stage.setZoom(tall ? 1 : 1.15);
   } else if (runGoal === 0 && wasRunning && !camFree) stage.setZoom(1);
   wasRunning = runK > 0.3;
   // combat and full throttle: a barrel roll every few seconds
@@ -840,17 +885,17 @@ function tick(real) {
     stage.camera.updateProjectionMatrix();
   }
   effects.turbo = Math.max(walker.boost, flying ? 0 : behaviour.cur.fire);
-  stage.padHold = flying;
   walker.update(dt, flying);
   // as the Drake he keeps his own stance: the states' robot poses are left out, and his neck,
   // head and tail move instead
   // every state has its own Drake version (STATES[id].drake): its pose and moves replace the robot's
   const beast = forms.params.beast || 0;
   const stNow = asBeast && st.drake ? { ...st, ...st.drake, pose: forms.busy ? {} : st.drake.pose || {}, drop: forms.busy ? 0 : st.drake.drop || 0 } : st;
+  behaviour.still = rig.isOpen() ? 1 : 0; // taken apart, he holds still
   behaviour.update(dt, stNow, flying ? 0.3 : beast > 0.02 && (forms.busy || !asBeast) ? 0.6 : 1, asBeast && beast > 0.5);
   const act = actor.update(dt, { k: beast, st: stNow, cur: behaviour.cur, walker, active: asBeast && !forms.busy && beast > 0.98, time });
   animateDrake(drake, forms, {
-    k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway,
+    k: beast, time, look: behaviour.look, sweep: behaviour.sweep, burn: Math.max(walker.boost, behaviour.cur.fire, behaviour.cur.beat), gait: walker.gait, sway: behaviour.cur.sway * (1 - 0.92 * (behaviour.hold || 0)),
     roar: Math.max(act.roar, act.bite * 0.9, behaviour.cur.snarl * 0.5, behaviour.cur.breath * 0.75), lash: behaviour.cur.lash, low: behaviour.cur.low * (1 - act.roar),
     run: (walker.gal || 0) * walker.gait, stride: walker.phase, gun: actor.gunOut,
   });
@@ -967,6 +1012,23 @@ function tick(real) {
     stage.camera.position.set(0, SIDE.eye + 0.5, SIDE.back);
     stage.camera.lookAt(0, SIDE.eye, 0);
   }
+  forge?.update(time, p.fly || 0);
+  // his shadows on the floor, from where his trunk and feet are this frame
+  const trunk = rig.get('pelvis').pivot.getWorldPosition(shade.a);
+  const fore = rig.get('chest').pivot.getWorldPosition(shade.b);
+  const lie = Math.max(p.beast || 0, p.fly || 0);
+  const dx = fore.x - trunk.x;
+  const dz = fore.z - trunk.z;
+  const along = dx * dx + dz * dz > 0.04 ? Math.atan2(dx, dz) : walker.heading;
+  trunk.lerp(fore, 0.5);
+  shade.ids.forEach((id, i) => {
+    const f = rig.get(id).pivot.getWorldPosition(shade.feet[i]);
+    // a boot's joint is its ankle, so the shadow sits a little ahead, under the sole
+    f.x += Math.sin(along) * 0.18 * (1 - lie);
+    f.z += Math.cos(along) * 0.18 * (1 - lie);
+    f.w = 1 - (p.fly || 0);
+  });
+  stage.ground(trunk, along, lie, shade.feet);
 
   // the line under the data plate
   let caption = app.caption;
