@@ -644,6 +644,7 @@ function telemetry(dt) {
 // ---- frame -----------------------------------------------------------------------------
 const clock = new THREE.Clock();
 const focus = new THREE.Vector3();
+const shade = { a: new THREE.Vector3(), b: new THREE.Vector3(), ids: ['boot_l', 'boot_r', 'hand_l', 'hand_r'], feet: [0, 1, 2, 3].map(() => new THREE.Vector3()) };
 const wingNow = { top: 0, bottom: 0 };
 const bankQ = new THREE.Quaternion();
 const lockBox = new THREE.Box3();
@@ -811,7 +812,6 @@ function tick(real) {
     stage.camera.updateProjectionMatrix();
   }
   effects.turbo = Math.max(walker.boost, flying ? 0 : behaviour.cur.fire);
-  stage.padHold = flying;
   walker.update(dt, flying);
   // as the Drake he keeps his own stance: the states' robot poses are left out, and his neck,
   // head and tail move instead
@@ -933,6 +933,22 @@ function tick(real) {
   // out of the picture); in the air it trails him, which is what makes the jet look fast
   stage.follow = flying ? 6 : 6 + 2.2 * Math.abs(walker.speed);
   stage.update(real, focus);
+  // his shadows on the floor, from where his trunk and feet are this frame
+  const trunk = rig.get('pelvis').pivot.getWorldPosition(shade.a);
+  const fore = rig.get('chest').pivot.getWorldPosition(shade.b);
+  const lie = Math.max(p.beast || 0, p.fly || 0);
+  const dx = fore.x - trunk.x;
+  const dz = fore.z - trunk.z;
+  const along = dx * dx + dz * dz > 0.04 ? Math.atan2(dx, dz) : walker.heading;
+  trunk.lerp(fore, 0.5);
+  shade.ids.forEach((id, i) => {
+    const f = rig.get(id).pivot.getWorldPosition(shade.feet[i]);
+    // a boot's joint is its ankle, so the shadow sits a little ahead, under the sole
+    f.x += Math.sin(along) * 0.18 * (1 - lie);
+    f.z += Math.cos(along) * 0.18 * (1 - lie);
+    f.w = 1 - (p.fly || 0);
+  });
+  stage.ground(trunk, along, lie, shade.feet);
 
   // the line under the data plate
   let caption = app.caption;

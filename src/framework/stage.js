@@ -229,27 +229,30 @@ export class Stage {
     this.deck = deck;
     this.scene.add(deck);
 
-    // the pad the robot stands on
-    const pad = new THREE.Group();
-    const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(t.grid), transparent: true, opacity: this.studio ? 0.2 : 0.38, depthWrite: false });
-    const ring = (r0, r1, a0 = 0, len = Math.PI * 2) => {
-      const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 96, 1, a0, len), ringMat);
+    // Ground shadows: one soft patch under his body and a tight one under each foot or paw. They are
+    // placed from where his parts really are each frame, so they move with every step: a foot's
+    // shadow darkens as it comes down and thins as it lifts, and the body's spreads and fades as he
+    // leaves the ground. Five flat cards, so they cost a phone nothing and stay when the shadow map
+    // is switched off.
+    const sc = document.createElement('canvas');
+    sc.width = sc.height = 64;
+    const sg = sc.getContext('2d');
+    const grad = sg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    [[0, 1], [0.35, 0.78], [0.65, 0.3], [0.85, 0.08], [1, 0]].forEach(([at, a]) => grad.addColorStop(at, `rgba(0,0,0,${a})`));
+    sg.fillStyle = grad;
+    sg.fillRect(0, 0, 64, 64);
+    const soft = new THREE.CanvasTexture(sc);
+    const card = new THREE.PlaneGeometry(1, 1);
+    const patch = (y) => {
+      const m = new THREE.Mesh(card, new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0, depthWrite: false, fog: false }));
       m.rotation.x = -Math.PI / 2;
-      pad.add(m);
+      m.position.y = y;
+      m.renderOrder = 1;
+      m.visible = false;
+      this.scene.add(m);
       return m;
     };
-    ring(2.55, 2.6);
-    ring(3.3, 3.32);
-    this.ticks = new THREE.Group();
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Mesh(new THREE.RingGeometry(2.78, 2.92, 24, 1, (i * Math.PI) / 2 + 0.2, 0.55), ringMat);
-      m.rotation.x = -Math.PI / 2;
-      this.ticks.add(m);
-    }
-    pad.add(this.ticks);
-    pad.position.y = 0.012;
-    this.pad = pad;
-    this.scene.add(pad);
+    this.shade = { body: patch(0.012), feet: [0, 1, 2, 3].map((i) => patch(0.014 + i * 0.001)) };
   }
 
   // A city of our own behind the pad: towers with lit windows, and a ring of pylons up close.
@@ -435,11 +438,6 @@ export class Stage {
       this.camera.position.add(d);
       this.key.position.copy(c.target).add(this.keyOffset);
       this.key.target.position.copy(c.target);
-      if (!this.padHold) {
-        // the floor ring walks with him, but stays put while he flies so the ground can pass under
-        this.pad.position.x = damp(this.pad.position.x, focus.x, 3, dt);
-        this.pad.position.z = damp(this.pad.position.z, focus.z, 3, dt);
-      }
       // the deck follows in whole plates, so the floor never runs out however far he flies
       this.deck.position.x = Math.round(c.target.x / 6) * 6;
       this.deck.position.z = Math.round(c.target.z / 6) * 6;
@@ -473,9 +471,36 @@ export class Stage {
     off.setFromSpherical(sph);
     this.camera.position.copy(c.target).add(off);
     c.update();
-    this.ticks.rotation.y += dt * 0.25;
     this.haloRings.forEach((g, i) => (g.rotation.z += dt * (i % 2 ? -0.05 : 0.035) * (1 + i * 0.3)));
     this.dust.rotation.y += dt * 0.01;
+  }
+
+  // Lay the ground shadows for this frame. `body` is the middle of his trunk in the world, `along`
+  // the way it points, `long` 0 for upright and 1 for a body stretched out level (beast, jet),
+  // `feet` up to four world points at ankle height with how much each one counts.
+  ground(body, along, long, feet) {
+    const s = this.shade;
+    const up = Math.max(0, body.y - 1.1);
+    const b = s.body;
+    const grow = 1 + up * 0.12;
+    b.scale.set((2.7 - 0.5 * long) * grow, (2.1 + 3.6 * long) * grow, 1);
+    b.rotation.z = along;
+    b.position.x = body.x;
+    b.position.z = body.z;
+    b.material.opacity = 0.72 / (1 + up * 0.22);
+    b.visible = true;
+    s.feet.forEach((m, i) => {
+      const f = feet[i];
+      const k = f ? f.w * Math.min(1, Math.max(0, 1 - (f.y - 0.3) / 0.6)) : 0;
+      m.visible = k > 0.01;
+      if (!m.visible) return;
+      const lift = Math.max(0, f.y - 0.3);
+      m.scale.set(0.95 + lift * 0.9, 1.35 + lift * 0.9, 1);
+      m.rotation.z = along;
+      m.position.x = f.x;
+      m.position.z = f.z;
+      m.material.opacity = 0.7 * k * k;
+    });
   }
 
   render(dt) {
