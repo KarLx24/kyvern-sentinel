@@ -31,7 +31,7 @@ export class Stage {
     this.studio = this.theme.backdrop !== 'city';
     if (this.studio) Object.assign(this.theme, STUDIO, opts.theme || {});
     this.canvas = canvas;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: !!opts.clear, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -85,6 +85,7 @@ export class Stage {
     this.floor();
     this.backdrop();
     this.motes();
+    if (opts.clear) this.goClear();
 
     // the picture is drawn into the composer's own buffer, which has no edge smoothing unless it
     // is asked for: four samples a pixel keeps every plate edge and panel line clean
@@ -400,6 +401,36 @@ export class Stage {
   // Ease the camera round to a view angle. Distance is left alone on purpose.
   view(az, el) {
     this.goal = { az, el };
+  }
+
+  // Nothing behind him: no sky, floor, pad or dust, so the page he is laid over shows through.
+  // Only his shadow is left on the ground. Used by the side screen (?side=1).
+  goClear() {
+    this.renderer.setClearColor(0x000000, 0);
+    this.scene.fog = null;
+    for (const o of [this.sky, this.pad, this.halo, this.dust]) if (o) o.visible = false;
+    this.halo = null;
+    this.deck.material = new THREE.ShadowMaterial({ opacity: 0.5 });
+    this.clear = true;
+  }
+
+  // On a see-through picture a glow must only add light. Ordinary additive blending also adds to
+  // the picture's opacity, which turns a faint beam or flame into a dark smear over whatever is
+  // behind the frame. So every additive material is switched to add colour and leave opacity alone.
+  // Effects make materials as they go, so the page calls this now and then.
+  glowsOnClear() {
+    this.scene.traverse((o) => {
+      for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) {
+        if (m.blending !== THREE.AdditiveBlending) continue;
+        m.blending = THREE.CustomBlending;
+        m.blendEquation = THREE.AddEquation;
+        m.blendSrc = m.premultipliedAlpha ? THREE.OneFactor : THREE.SrcAlphaFactor;
+        m.blendDst = THREE.OneFactor;
+        m.blendSrcAlpha = THREE.ZeroFactor;
+        m.blendDstAlpha = THREE.OneFactor;
+        m.needsUpdate = true;
+      }
+    });
   }
 
   home() {

@@ -35,7 +35,11 @@ const METERS = [
 ];
 
 const canvas = document.getElementById('gl');
-const stage = new Stage(canvas, { theme: { backdrop: new URLSearchParams(location.search).get('scene') === 'city' ? 'city' : 'studio' } });
+// ?side=1 is the side screen: no menus, nothing behind him (the page under the frame shows through),
+// a fixed wide view, and he puts on his own show (see sideDirector)
+const side = query.get('side') === '1';
+if (side) document.documentElement.classList.add('side');
+const stage = new Stage(canvas, { clear: side, theme: { backdrop: new URLSearchParams(location.search).get('scene') === 'city' ? 'city' : 'studio' } });
 const rig = new Rig();
 const firstLine = LINES.some((l) => l.id === query.get('line')) ? query.get('line') : LINES[0].id;
 const paint = new Paint(ROLES, LINES, firstLine);
@@ -169,7 +173,7 @@ const api = {
       rig.closeAll();
       setOpen('overview', null);
       behaviour.surge = 1;
-      if (id !== 'vehicle') homing = true; // fly back to the pad and land
+      if (id !== 'vehicle' && !side) homing = true; // fly back to the pad and land (on the side screen he changes where he stands)
       if (forms.from === 'vehicle') {
         // he may be a long way out. The floor is the same everywhere, so slide the whole view back
         // by whole floor plates: nothing is seen to move, and the pad is close again to land on
@@ -271,6 +275,7 @@ const api = {
   stage,
 };
 window.sentinel = api;
+if (side) Object.defineProperty(api, 'side', { get: () => SIDE }); // for checks: side.step picks where he is in his programme
 
 // the maker's signature, for anyone who opens the console
 console.log('%c◆ KYV %c Kyvern Sentinel SN-01 · built by Karl Salvador · Arklon Labs', 'color:#7fe3f0;font:700 14px sans-serif', 'color:#d9a441;font:12px sans-serif');
@@ -617,6 +622,64 @@ const manual = query.get('manual') === '1'; // frames are advanced by sentinel.s
 // changing to or from the Drake. `y` is his extra height, `crouch` the wind-up before he springs,
 // `kick` how far the flying kick is thrown (0..1) and `u` how far through the air he is (0..1).
 const RAD = Math.PI / 180;
+
+// ---- the side screen's show (?side=1) --------------------------------------------------------
+// Nobody is at the controls there, so he runs a programme on a loop: he walks the strip, changes
+// to the Drake and prowls, gallops its length as the Courser, comes back to the robot, takes
+// himself apart and rebuilds. Each line is one step: walk to a random spot, run to one end
+// (-1 left, 1 right), change form, change state, turn to face the room, open a view, or wait (seconds).
+const SIDE = {
+  eye: 2.75, back: 12.1, reach: 9, depth: 1.5,
+  plan: [
+    ['walk'], ['state', 'scan'], ['pause', 5], ['state', 'guard'], ['walk'], ['pause', 2],
+    ['form', 'drake'], ['pause', 1.5], ['walk'], ['state', 'combat'], ['pause', 5], ['state', 'guard'], ['walk'],
+    ['form', 'courser'], ['run', 1], ['run', -1], ['run', 1], ['run', -0.2],
+    ['form', 'drake'], ['pause', 2], ['walk'],
+    ['form', 'sentinel'], ['pause', 2], ['face'], ['open', 'teardown'], ['pause', 8], ['open', 'overview'], ['pause', 3],
+    ['walk'], ['state', 'overdrive'], ['pause', 5], ['state', 'guard'], ['pause', 2],
+  ],
+  step: 0, t: 0, target: null, swept: 1,
+};
+function sideDirector(dt) {
+  const [kind, arg] = SIDE.plan[SIDE.step % SIDE.plan.length];
+  const next = () => { SIDE.step++; SIDE.t = 0; SIDE.target = null; };
+  walker.auto.fwd = 0;
+  walker.auto.turn = 0;
+  walker.auto.boost = 0;
+  if (forms.busy) return void (SIDE.t = 0); // mid change: he is not steered
+  SIDE.t += dt;
+  if (kind === 'state') { api.setState(arg); next(); }
+  else if (kind === 'open') { api.open(arg); next(); }
+  else if (kind === 'pause') { if (SIDE.t > arg) next(); }
+  else if (kind === 'face') {
+    const front = Math.atan2(Math.sin(-walker.heading), Math.cos(-walker.heading));
+    if (Math.abs(front) < 0.06) next();
+    else walker.auto.turn = Math.max(-1, Math.min(1, front * 2.2 + Math.sign(front) * 0.15));
+  }
+  else if (kind === 'form') {
+    if (forms.current !== arg) {
+      // he turns to face the room before the jump and the kick, so the change is seen from the front
+      const front = Math.atan2(Math.sin(-walker.heading), Math.cos(-walker.heading));
+      if (isBeast(forms.current) === isBeast(arg) || Math.abs(front) < 0.06) api.setForm(arg);
+      else walker.auto.turn = Math.max(-1, Math.min(1, front * 2.2 + Math.sign(front) * 0.15));
+    } else if (SIDE.t > 0.5) next();
+  } else {
+    const p = rig.root.position;
+    if (!SIDE.target) {
+      let x = kind === 'run' ? arg * SIDE.reach : (Math.random() * 2 - 1) * SIDE.reach;
+      if (kind === 'walk' && Math.abs(x - p.x) < 5) x = p.x + (p.x > 0 ? -1 : 1) * (5 + Math.random() * 4);
+      SIDE.target = { x: Math.max(-SIDE.reach, Math.min(SIDE.reach, x)), z: kind === 'run' ? 0 : (Math.random() * 2 - 1) * SIDE.depth };
+    }
+    const dx = SIDE.target.x - p.x, dz = SIDE.target.z - p.z, dist = Math.hypot(dx, dz);
+    let d = Math.atan2(dx, dz) - walker.heading;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (dist < (kind === 'run' ? 3 : 0.5) || SIDE.t > 45) return next();
+    // he turns toward the spot first, then goes; he slows as he arrives
+    walker.auto.turn = Math.max(-1, Math.min(1, d * 2.2));
+    walker.auto.fwd = Math.abs(d) > 0.6 ? 0.1 : kind === 'run' ? 1 : Math.min(isBeast(forms.current) ? 0.55 : 0.85, 0.2 + dist * 0.3);
+    walker.auto.boost = kind === 'run' ? 1 : 0;
+  }
+}
 const ramp = (x, a, b) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
@@ -735,6 +798,12 @@ function tick(real) {
     // a wide lap, about 21 m across at full speed: inside the walker's range, and wide enough
     // that he is running, not circling
     walker.auto.turn = 0.5 * runK;
+  }
+  if (side) {
+    sideDirector(dt);
+    if ((SIDE.swept += dt) > 0.5) { SIDE.swept = 0; stage.glowsOnClear(); }
+    // tell the page that frames him that he is up and drawing, so it can retire its stand-in
+    if (!SIDE.told && time > 1 && window.parent !== window) { SIDE.told = true; window.parent.postMessage({ kyv: 'side-ready' }, '*'); }
   }
   walker.quad = asBeast && !forms.busy;
   walker.gallop = forms.current === 'courser' && !forms.busy ? 1 : 0;
@@ -892,6 +961,12 @@ function tick(real) {
   // out of the picture); in the air it trails him, which is what makes the jet look fast
   stage.follow = flying ? 6 : 6 + 2.2 * Math.abs(walker.speed);
   stage.update(real, focus);
+  if (side) {
+    // the side screen is a wide, low strip: one fixed view of the whole floor he roams, from the
+    // front, with room above his head for the jump. The lights and his shadow still follow him.
+    stage.camera.position.set(0, SIDE.eye + 0.5, SIDE.back);
+    stage.camera.lookAt(0, SIDE.eye, 0);
+  }
 
   // the line under the data plate
   let caption = app.caption;
